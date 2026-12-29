@@ -179,6 +179,9 @@ class AuthAndTenantIsolationTest extends AbstractIntegrationTest {
 
         JsonNode billing = get(token, "/api/billing", 200);
         assertThat(billing.get("plan").get("code").asString()).isEqualTo("GROWTH");
+        assertThat(billing.get("usage").get("maxProducts").asInt()).isEqualTo(400);
+        assertThat(billing.get("history")).isNotEmpty();
+        assertThat(billing.get("history").get(0).get("status").asString()).isEqualTo("PAID");
     }
 
     private String signup(String company, String name, String email) {

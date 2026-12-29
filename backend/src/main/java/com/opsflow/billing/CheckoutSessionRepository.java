@@ -8,4 +8,5 @@ import java.util.UUID;
 public interface CheckoutSessionRepository extends JpaRepository<CheckoutSession, UUID> {
     Optional<CheckoutSession> findByIdAndTenantId(UUID id, UUID tenantId);
     Optional<CheckoutSession> findByProviderSessionId(String providerSessionId);
+    java.util.List<CheckoutSession> findByTenantIdOrderByCreatedAtDesc(UUID tenantId);
 }

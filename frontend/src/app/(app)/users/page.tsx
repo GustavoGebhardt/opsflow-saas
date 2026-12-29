@@ -3,13 +3,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import { PageState } from "@/components/ui";
 import { api, RequestError } from "@/lib/api";
+import { roleLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Role, UserRow } from "@/lib/types";
 
 export default function UsersPage() {
   const { user } = useSession();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [rows, setRows] = useState<UserRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +59,7 @@ export default function UsersPage() {
                 <tr key={row.id}>
                   <td>{row.name}</td>
                   <td>{row.email}</td>
-                  <td>{row.role}</td>
+                  <td>{roleLabel(row.role, locale)}</td>
                   <td><span className={`badge ${row.active ? "badge-ok" : "badge-muted"}`}>{row.active ? t("active") : t("inactive")}</span></td>
                 </tr>
               ))}
@@ -67,14 +68,14 @@ export default function UsersPage() {
         </div>
         {canManage && (
           <form className="card grid gap-3 p-5 md:grid-cols-5" onSubmit={invite}>
-            <label className="field">Nome<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-            <label className="field">E-mail<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
-            <label className="field">Senha<input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
-            <label className="field">Papel
+            <label className="field">{t("name")}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
+            <label className="field">{t("email")}<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
+            <label className="field">{t("password")}<input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
+            <label className="field">{t("role")}
               <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-                <option value="ADMIN">Admin</option>
-                <option value="OPERATOR">Operador</option>
-                <option value="VIEWER">Leitor</option>
+                <option value="ADMIN">{roleLabel("ADMIN", locale)}</option>
+                <option value="OPERATOR">{roleLabel("OPERATOR", locale)}</option>
+                <option value="VIEWER">{roleLabel("VIEWER", locale)}</option>
               </select>
             </label>
             <button className="btn btn-primary self-end">{t("invite")}</button>

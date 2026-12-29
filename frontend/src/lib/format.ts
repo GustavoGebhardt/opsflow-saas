@@ -15,6 +15,49 @@ export function dateTime(value: string, locale = "pt-BR"): string {
   }).format(new Date(value));
 }
 
+export function quantityWithUnit(quantity: number, unit: string, locale: "pt-BR" | "en" = "pt-BR"): string {
+  const normalized = unit.trim();
+  const plurals: Record<string, { one: string; many: string }> = {
+    unidade: { one: locale === "en" ? "unit" : "unidade", many: locale === "en" ? "units" : "unidades" },
+    unit: { one: "unit", many: "units" },
+    pacote: { one: locale === "en" ? "pack" : "pacote", many: locale === "en" ? "packs" : "pacotes" },
+    pack: { one: "pack", many: "packs" },
+    fardo: { one: locale === "en" ? "bale" : "fardo", many: locale === "en" ? "bales" : "fardos" },
+    caixa: { one: locale === "en" ? "box" : "caixa", many: locale === "en" ? "boxes" : "caixas" },
+    box: { one: "box", many: "boxes" },
+  };
+  const forms = plurals[normalized.toLowerCase()];
+  const label = forms ? (quantity === 1 ? forms.one : forms.many) : normalized;
+  return `${quantity} ${label}`;
+}
+
+export function roleLabel(role: string, locale: "pt-BR" | "en"): string {
+  const map: Record<string, { "pt-BR": string; en: string }> = {
+    OWNER: { "pt-BR": "Proprietário", en: "Owner" },
+    ADMIN: { "pt-BR": "Administrador", en: "Admin" },
+    OPERATOR: { "pt-BR": "Operador", en: "Operator" },
+    VIEWER: { "pt-BR": "Leitor", en: "Viewer" },
+  };
+  return map[role]?.[locale] ?? role;
+}
+
+export function providerLabel(provider: string, locale: "pt-BR" | "en"): string {
+  const map: Record<string, { "pt-BR": string; en: string }> = {
+    simulated: { "pt-BR": "Simulado", en: "Simulated" },
+    stripe: { "pt-BR": "Stripe", en: "Stripe" },
+    internal: { "pt-BR": "Interno", en: "Internal" },
+  };
+  return map[provider]?.[locale] ?? provider;
+}
+
+export function methodLabel(method: string, locale: "pt-BR" | "en"): string {
+  const map: Record<string, { "pt-BR": string; en: string }> = {
+    CARD: { "pt-BR": "Cartão", en: "Card" },
+    PIX: { "pt-BR": "Pix", en: "Pix" },
+  };
+  return map[method]?.[locale] ?? method;
+}
+
 export function statusLabel(status: string, locale: "pt-BR" | "en"): string {
   const map: Record<string, { "pt-BR": string; en: string }> = {
     DRAFT: { "pt-BR": "Rascunho", en: "Draft" },

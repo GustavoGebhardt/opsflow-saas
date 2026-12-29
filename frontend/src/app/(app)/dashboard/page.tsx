@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageState, StatusBadge } from "@/components/ui";
 import { api, RequestError } from "@/lib/api";
-import { money, shortDate } from "@/lib/format";
+import { money, quantityWithUnit, shortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import type { Dashboard } from "@/lib/types";
 
@@ -82,7 +82,7 @@ export default function DashboardPage() {
                         <div className="font-medium">{item.name}</div>
                         <div className="text-xs text-[var(--ink-soft)]">{item.sku}</div>
                       </div>
-                      <span className="badge badge-warn">{item.stockQuantity} {item.unit}</span>
+                      <span className="badge badge-warn">{quantityWithUnit(item.stockQuantity, item.unit, locale)}</span>
                     </Link>
                   ))}
                 </div>

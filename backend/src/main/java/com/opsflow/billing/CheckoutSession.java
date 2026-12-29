@@ -79,7 +79,11 @@ public class CheckoutSession {
     public void setCheckoutUrl(String checkoutUrl) { this.checkoutUrl = checkoutUrl; }
 
     public void complete() {
+        completeAt(Instant.now());
+    }
+
+    public void completeAt(Instant when) {
         this.status = "PAID";
-        this.completedAt = Instant.now();
+        this.completedAt = when;
     }
 }

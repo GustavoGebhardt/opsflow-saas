@@ -93,6 +93,28 @@ export type Plan = {
   summary: string;
 };
 
+export type BillingUsage = {
+  products: number;
+  maxProducts: number;
+  customers: number;
+  maxCustomers: number;
+  ordersThisMonth: number;
+  maxOrdersPerMonth: number;
+  users: number;
+  maxUsers: number;
+};
+
+export type BillingHistoryItem = {
+  id: string;
+  planCode: string;
+  method: string;
+  status: string;
+  amountCents: number;
+  provider: string;
+  createdAt: string;
+  completedAt?: string;
+};
+
 export type UserRow = {
   id: string;
   name: string;

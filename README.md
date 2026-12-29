@@ -12,7 +12,11 @@ This is not a commercial product. Demo companies, people, documents and catalog 
 
 | Orders | Billing |
 | --- | --- |
-| ![Orders](docs/screenshots/orders.png) | ![Billing](docs/screenshots/billing.png) |
+| ![Orders](docs/screenshots/orders.png) | ![Billing Pix checkout](docs/screenshots/billing.png) |
+
+| Plan usage | Team |
+| --- | --- |
+| ![Plan usage](docs/screenshots/billing-usage.png) | ![Team](docs/screenshots/users.png) |
 
 | Login | Mobile dashboard |
 | --- | --- |
@@ -70,7 +74,7 @@ Tenant isolation is enforced on the server from the JWT. The client never choose
 docker compose up --build
 ```
 
-Then open [http://localhost:3000](http://localhost:3000).
+Then open [http://localhost:3000](http://localhost:3000). PostgreSQL stays on the Compose network and is not published on the host.
 
 Demo login for the fictional company Casa Norte Distribuidora:
 
@@ -89,7 +93,7 @@ Start PostgreSQL, then:
 
 ```bash
 cd backend
-OPSFLOW_DEMO_SEED=true ./mvnw spring-boot:run
+SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 ```
 
 ```bash
@@ -121,14 +125,15 @@ Backend integration tests use Testcontainers and PostgreSQL. They cover signup, 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `OPSFLOW_JWT_SECRET` | local demo secret | HMAC key for session tokens |
+| `SPRING_PROFILES_ACTIVE` | empty | Use `demo` for the seeded local demo |
+| `OPSFLOW_JWT_SECRET` | local demo secret | HMAC key for session tokens. Outside `demo`/`test`, the default value is rejected at startup |
 | `OPSFLOW_PAYMENT_PROVIDER` | `simulated` | `simulated` or `stripe` |
-| `OPSFLOW_WEBHOOK_SECRET` | local demo secret | HMAC for simulated webhooks |
+| `OPSFLOW_WEBHOOK_SECRET` | local demo secret | HMAC for simulated webhooks. Outside `demo`/`test`, the default value is rejected at startup |
 | `STRIPE_SECRET_KEY` | empty | Required for the Stripe adapter |
 | `STRIPE_WEBHOOK_SECRET` | empty | Stripe webhook signing secret |
 | `OPSFLOW_STORAGE_PROVIDER` | `local` | `local` or `s3` |
 | `OPSFLOW_S3_ENDPOINT` | empty | Set to LocalStack or another S3-compatible endpoint |
-| `OPSFLOW_DEMO_SEED` | `false` | Load fictional demo data on boot |
+| `OPSFLOW_DEMO_SEED` | `false` | Load fictional demo data on boot. The `demo` profile turns this on |
 
 Simulated payments need no account. Pix in this mode returns a fake copy-and-paste payload and a confirm button.
 
@@ -148,7 +153,7 @@ This repository is meant to be run as containers. A single VPS or an AWS host wi
 6. Put Caddy, nginx or an AWS load balancer in front for HTTPS.
 7. Keep PostgreSQL on a private network and back up the volume.
 
-Do not reuse the demo JWT secret on a public host. Live card or Pix collection requires the Stripe variables above.
+Do not start a public host with the `demo` profile or the default JWT/webhook secrets. The API refuses to boot outside `demo` and `test` when those defaults are still in place. Live card or Pix collection requires the Stripe variables above. Keep PostgreSQL unpublished.
 
 ## License
 

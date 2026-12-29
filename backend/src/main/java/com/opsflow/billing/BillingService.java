@@ -14,7 +14,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -26,6 +29,7 @@ public class BillingService {
     private final WebhookEventRepository webhookEvents;
     private final PaymentProvider paymentProvider;
     private final OpsFlowProperties properties;
+    private final BillingUsageRepository usage;
     private final JsonMapper mapper;
 
     public BillingService(
@@ -35,6 +39,7 @@ public class BillingService {
             WebhookEventRepository webhookEvents,
             PaymentProvider paymentProvider,
             OpsFlowProperties properties,
+            BillingUsageRepository usage,
             JsonMapper mapper
     ) {
         this.catalog = catalog;
@@ -43,6 +48,7 @@ public class BillingService {
         this.webhookEvents = webhookEvents;
         this.paymentProvider = paymentProvider;
         this.properties = properties;
+        this.usage = usage;
         this.mapper = mapper;
     }
 
@@ -56,6 +62,20 @@ public class BillingService {
                 "internal",
                 Instant.now()
         ));
+    }
+
+    @Transactional
+    public void recordPaidCheckout(UUID tenantId, String planCode, String method, Instant createdAt) {
+        PlanCatalog.Plan plan = catalog.require(planCode);
+        CheckoutSession session = new CheckoutSession(
+                UUID.randomUUID(), tenantId, plan.code(), method, plan.priceCents(), paymentProvider.id(), createdAt
+        );
+        session.setProviderSessionId("sim_demo_" + session.getId());
+        if ("PIX".equalsIgnoreCase(method)) {
+            session.setPixCopyPaste("00020126580014BR.GOV.BCB.PIX0136DEMOCASANORTEGROWTH");
+        }
+        session.completeAt(createdAt.plusSeconds(180));
+        checkouts.save(session);
     }
 
     @Transactional
@@ -73,13 +93,25 @@ public class BillingService {
         Subscription subscription = subscriptions.findByTenantId(tenantId)
                 .orElseThrow(() -> ApiException.notFound("Assinatura não encontrada."));
         PlanCatalog.Plan plan = catalog.require(subscription.getPlanCode());
+        Instant monthStart = YearMonth.now(ZoneOffset.UTC).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
+        BillingUsageRepository.UsageSnapshot snapshot = usage.snapshot(tenantId, monthStart);
+        List<CheckoutHistoryItem> history = checkouts.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
+                .map(CheckoutHistoryItem::from)
+                .toList();
         return new BillingOverview(
                 plan,
                 subscription.getStatus(),
                 subscription.getProvider(),
                 subscription.getCurrentPeriodEnd(),
                 paymentProvider.id(),
-                catalog.all()
+                catalog.all(),
+                new UsageView(
+                        snapshot.products(), plan.maxProducts(),
+                        snapshot.customers(), plan.maxCustomers(),
+                        snapshot.ordersThisMonth(), plan.maxOrdersPerMonth(),
+                        snapshot.users(), plan.maxUsers()
+                ),
+                history
         );
     }
 
@@ -207,8 +239,41 @@ public class BillingService {
             String provider,
             Instant currentPeriodEnd,
             String activeProvider,
-            java.util.List<PlanCatalog.Plan> plans
+            java.util.List<PlanCatalog.Plan> plans,
+            UsageView usage,
+            List<CheckoutHistoryItem> history
     ) {}
+
+    public record UsageView(
+            long products, int maxProducts,
+            long customers, int maxCustomers,
+            long ordersThisMonth, int maxOrdersPerMonth,
+            long users, int maxUsers
+    ) {}
+
+    public record CheckoutHistoryItem(
+            UUID id,
+            String planCode,
+            String method,
+            String status,
+            long amountCents,
+            String provider,
+            Instant createdAt,
+            Instant completedAt
+    ) {
+        static CheckoutHistoryItem from(CheckoutSession session) {
+            return new CheckoutHistoryItem(
+                    session.getId(),
+                    session.getPlanCode(),
+                    session.getMethod(),
+                    session.getStatus(),
+                    session.getAmountCents(),
+                    session.getProvider(),
+                    session.getCreatedAt(),
+                    session.getCompletedAt()
+            );
+        }
+    }
 
     public record CheckoutView(
             UUID id,

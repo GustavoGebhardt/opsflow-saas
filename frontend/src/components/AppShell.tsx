@@ -14,6 +14,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { roleLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -74,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-auto space-y-3 pt-8 text-sm text-white/70">
           <div>
             <div className="text-white">{user.name}</div>
-            <div>{user.role}</div>
+            <div>{roleLabel(user.role, locale)}</div>
           </div>
           <button className="btn btn-on-dark w-full" onClick={toggle}>
             {locale === "pt-BR" ? "English" : "Português"}
