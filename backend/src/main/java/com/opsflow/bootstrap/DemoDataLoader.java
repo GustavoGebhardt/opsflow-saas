@@ -153,7 +153,7 @@ public class DemoDataLoader implements ApplicationRunner {
             int daily = daysAgo % 4 == 0 ? 3 : 2;
             for (int slot = 0; slot < daily; slot++) {
                 String status = statusFor(daysAgo, slot);
-                Instant created = now.minus(daysAgo, ChronoUnit.DAYS).minus(2L + slot, ChronoUnit.HOURS);
+                Instant created = now.minus(daysAgo, ChronoUnit.DAYS).minus(2L + (daily - 1 - slot), ChronoUnit.HOURS);
                 Customer customer = roster.get((daysAgo * 3 + slot) % roster.size());
                 SalesOrder order = new SalesOrder(
                         UUID.randomUUID(), tenantId, customer.getId(),
@@ -186,7 +186,7 @@ public class DemoDataLoader implements ApplicationRunner {
     }
 
     private static String statusFor(int daysAgo, int slot) {
-        if (daysAgo == 0 && slot == 0) {
+        if (daysAgo == 0 && slot == 2) {
             return "DRAFT";
         }
         if (daysAgo == 1 && slot == 1) {

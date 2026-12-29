@@ -149,6 +149,15 @@ class AuthAndTenantIsolationTest extends AbstractIntegrationTest {
     void simulatedWebhookIsSignedAndIdempotent() {
         String token = signup("Billing Demo", "Paulo Reis", "paulo+" + UUID.randomUUID() + "@billing.demo");
         JsonNode checkout = post(token, "/api/billing/checkout", Map.of("planCode", "GROWTH", "method", "PIX"), 201);
+        JsonNode reused = post(token, "/api/billing/checkout", Map.of("planCode", "GROWTH", "method", "PIX"), 201);
+        assertThat(reused.get("id").asString()).isEqualTo(checkout.get("id").asString());
+        JsonNode replaced = post(token, "/api/billing/checkout", Map.of("planCode", "SCALE", "method", "PIX"), 201);
+        assertThat(replaced.get("id").asString()).isNotEqualTo(checkout.get("id").asString());
+        JsonNode pendingHistory = get(token, "/api/billing", 200).get("history");
+        assertThat(pendingHistory).hasSize(1);
+        assertThat(pendingHistory.get(0).get("planCode").asString()).isEqualTo("SCALE");
+        assertThat(pendingHistory.get(0).get("status").asString()).isEqualTo("PENDING");
+        checkout = post(token, "/api/billing/checkout", Map.of("planCode", "GROWTH", "method", "PIX"), 201);
         assertThat(checkout.get("pixCopyPaste").asString()).contains("PIX");
 
         String payload = """

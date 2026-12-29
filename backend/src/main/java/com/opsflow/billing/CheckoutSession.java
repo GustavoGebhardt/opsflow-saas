@@ -86,4 +86,10 @@ public class CheckoutSession {
         this.status = "PAID";
         this.completedAt = when;
     }
+
+    public void cancel() {
+        if ("PENDING".equals(this.status)) {
+            this.status = "CANCELLED";
+        }
+    }
 }

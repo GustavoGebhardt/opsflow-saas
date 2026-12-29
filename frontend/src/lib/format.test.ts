@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { money, providerLabel, quantityWithUnit, roleLabel, statusLabel } from "./format";
+import { dateTime, money, providerLabel, quantityWithUnit, roleLabel, statusLabel, unitLabel } from "./format";
 
 describe("format helpers", () => {
   it("formats BRL from cents", () => {
@@ -20,5 +20,15 @@ describe("format helpers", () => {
   it("translates roles and providers", () => {
     expect(roleLabel("OWNER", "pt-BR")).toBe("Proprietário");
     expect(providerLabel("simulated", "pt-BR")).toBe("Simulado");
+  });
+
+  it("translates catalog units", () => {
+    expect(unitLabel("Pacote", "en")).toBe("pack");
+    expect(unitLabel("Unidade", "pt-BR")).toBe("unidade");
+  });
+
+  it("formats billing timestamps in Sao Paulo", () => {
+    expect(dateTime("2026-11-07T03:55:00Z", "pt-BR")).toContain("00:55");
+    expect(dateTime("2026-11-07T03:55:00Z", "en")).toMatch(/12:55/);
   });
 });

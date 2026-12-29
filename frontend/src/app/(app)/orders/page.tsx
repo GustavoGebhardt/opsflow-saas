@@ -49,7 +49,7 @@ export default function OrdersPage() {
         {user?.role !== "VIEWER" && <Link className="btn btn-primary" href="/orders/new">{t("newOrder")}</Link>}
       </div>
       <div className="flex flex-wrap gap-3">
-        <input className="min-w-56 flex-1 rounded-full border border-[var(--line)] bg-white px-4 py-2" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Número do pedido" />
+        <input className="min-w-56 flex-1 rounded-full border border-[var(--line)] bg-white px-4 py-2" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("orderNumber")} />
         <select className="rounded-full border border-[var(--line)] bg-white px-4 py-2" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">{t("all")}</option>
           <option value="DRAFT">{t("draft")}</option>

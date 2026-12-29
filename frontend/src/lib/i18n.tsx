@@ -9,7 +9,15 @@ const dict = {
     product: "OpsFlow",
     tagline: "Operação clara para quem vende e distribui.",
     demoNote: "Projeto pessoal de demonstração, com dados fictícios.",
+    pageTitle: "OpsFlow — operação para varejo e distribuição",
     login: "Entrar",
+    signingIn: "Entrando…",
+    loginHeadline: "A operação do dia, sem planilha paralela.",
+    loginLead: "Entre com a conta de demonstração da Casa Norte Distribuidora. Os dados são fictícios.",
+    loginHint: "Use a conta demo ou a empresa que você criou.",
+    loginFailed: "Não foi possível entrar.",
+    noCompany: "Ainda não tem empresa?",
+    createNow: "Criar agora",
     signup: "Criar empresa",
     email: "E-mail",
     password: "Senha",
@@ -37,6 +45,14 @@ const dict = {
     newProduct: "Novo produto",
     newCustomer: "Novo cliente",
     newOrder: "Novo pedido",
+    orderNumber: "Número do pedido",
+    unit: "Unidade",
+    lowStockLimit: "Limite baixo",
+    initialStock: "Estoque inicial",
+    saveFailed: "Não foi possível salvar.",
+    inviteFailed: "Não foi possível convidar.",
+    exportFailed: "Não foi possível exportar o estoque.",
+    checkout: "Checkout",
     confirm: "Confirmar",
     fulfill: "Expedir",
     demoLogin: "Entrar com a conta demo",
@@ -107,7 +123,15 @@ const dict = {
     product: "OpsFlow",
     tagline: "Clear operations for retailers and distributors.",
     demoNote: "Personal demonstration project with fictional data.",
+    pageTitle: "OpsFlow — operations for retail and distribution",
     login: "Sign in",
+    signingIn: "Signing in…",
+    loginHeadline: "The day's operation, without a parallel spreadsheet.",
+    loginLead: "Sign in with the Casa Norte Distribuidora demo account. The data is fictional.",
+    loginHint: "Use the demo account or a company you created.",
+    loginFailed: "Could not sign in.",
+    noCompany: "No company yet?",
+    createNow: "Create one now",
     signup: "Create company",
     email: "Email",
     password: "Password",
@@ -135,6 +159,14 @@ const dict = {
     newProduct: "New product",
     newCustomer: "New customer",
     newOrder: "New order",
+    orderNumber: "Order number",
+    unit: "Unit",
+    lowStockLimit: "Low-stock limit",
+    initialStock: "Initial stock",
+    saveFailed: "Could not save.",
+    inviteFailed: "Could not invite.",
+    exportFailed: "Could not export inventory.",
+    checkout: "Checkout",
     confirm: "Confirm",
     fulfill: "Fulfill",
     demoLogin: "Sign in with the demo account",
@@ -218,6 +250,11 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     const stored = localStorage.getItem("opsflow.locale");
     if (stored === "en" || stored === "pt-BR") setLocale(stored);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = dict[locale].pageTitle;
+  }, [locale]);
 
   const value = useMemo(
     () => ({

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { PageState } from "@/components/ui";
 import { api, apiBlob, RequestError } from "@/lib/api";
-import { money } from "@/lib/format";
+import { money, unitLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Page, Product } from "@/lib/types";
@@ -69,7 +69,7 @@ export default function InventoryPage() {
       setOpen(false);
       await load(0);
     } catch (err) {
-      setFormError(err instanceof RequestError ? err.message : "Não foi possível salvar o produto.");
+      setFormError(err instanceof RequestError ? err.message : t("saveFailed"));
     }
   }
 
@@ -86,7 +86,7 @@ export default function InventoryPage() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : "Não foi possível exportar o estoque.");
+      setError(err instanceof RequestError ? err.message : t("exportFailed"));
     } finally {
       setExporting(false);
     }
@@ -144,7 +144,7 @@ export default function InventoryPage() {
                     <td className="font-mono text-sm">{product.sku}</td>
                     <td>
                       <Link href={`/inventory/${product.id}`} className="font-medium">{product.name}</Link>
-                      <div className="text-xs text-[var(--ink-soft)]">{product.unit}</div>
+                      <div className="text-xs text-[var(--ink-soft)]">{unitLabel(product.unit, locale)}</div>
                     </td>
                     <td>{money(product.priceCents, locale)}</td>
                     <td>
@@ -173,11 +173,11 @@ export default function InventoryPage() {
             <h2 className="display text-2xl">{t("newProduct")}</h2>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <label className="field">SKU<input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} required /></label>
-              <label className="field">Unidade<input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} required /></label>
-              <label className="field md:col-span-2">Nome<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-              <label className="field">Preço<input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
-              <label className="field">Limite baixo<input value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} required /></label>
-              <label className="field">Estoque inicial<input value={form.initialStock} onChange={(e) => setForm({ ...form, initialStock: e.target.value })} /></label>
+              <label className="field">{t("unit")}<input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} required /></label>
+              <label className="field md:col-span-2">{t("name")}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
+              <label className="field">{t("price")}<input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
+              <label className="field">{t("lowStockLimit")}<input value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} required /></label>
+              <label className="field">{t("initialStock")}<input value={form.initialStock} onChange={(e) => setForm({ ...form, initialStock: e.target.value })} /></label>
             </div>
             {formError && <p className="mt-3 text-sm text-[var(--danger)]">{formError}</p>}
             <div className="mt-5 flex justify-end gap-2">

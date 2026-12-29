@@ -9,4 +9,5 @@ public interface CheckoutSessionRepository extends JpaRepository<CheckoutSession
     Optional<CheckoutSession> findByIdAndTenantId(UUID id, UUID tenantId);
     Optional<CheckoutSession> findByProviderSessionId(String providerSessionId);
     java.util.List<CheckoutSession> findByTenantIdOrderByCreatedAtDesc(UUID tenantId);
+    java.util.List<CheckoutSession> findByTenantIdAndStatus(UUID tenantId, String status);
 }

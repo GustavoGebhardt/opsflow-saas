@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 export default function LoginPage() {
-  const { t } = useI18n();
+  const { t, locale, toggle } = useI18n();
   const { login } = useSession();
   const router = useRouter();
   const [email, setEmail] = useState("ana.souza@casanorte.demo");
@@ -24,7 +24,7 @@ export default function LoginPage() {
       await login(email, password);
       router.replace("/dashboard");
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : "Não foi possível entrar.");
+      setError(err instanceof RequestError ? err.message : t("loginFailed"));
     } finally {
       setPending(false);
     }
@@ -33,19 +33,27 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <section className="hidden bg-[var(--sidebar)] p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="display text-3xl">OpsFlow</div>
+        <div className="flex items-start justify-between gap-4">
+          <div className="display text-3xl">OpsFlow</div>
+          <button className="btn btn-on-dark" onClick={toggle}>
+            {locale === "pt-BR" ? "English" : "Português"}
+          </button>
+        </div>
         <div>
-          <h1 className="display text-5xl leading-tight">A operação do dia, sem planilha paralela.</h1>
-          <p className="mt-4 max-w-md text-white/70">
-            Entre com a conta de demonstração da Casa Norte Distribuidora. Os dados são fictícios.
-          </p>
+          <h1 className="display text-5xl leading-tight">{t("loginHeadline")}</h1>
+          <p className="mt-4 max-w-md text-white/70">{t("loginLead")}</p>
         </div>
         <p className="text-sm text-white/50">ana.souza@casanorte.demo · Demo@OpsFlow1</p>
       </section>
       <section className="grid place-items-center p-6">
         <form className="card w-full max-w-md p-8" onSubmit={onSubmit}>
+          <div className="mb-4 flex justify-end lg:hidden">
+            <button type="button" className="btn btn-ghost" onClick={toggle}>
+              {locale === "pt-BR" ? "English" : "Português"}
+            </button>
+          </div>
           <h2 className="display text-3xl">{t("login")}</h2>
-          <p className="mt-2 text-sm text-[var(--ink-soft)]">Use a conta demo ou a empresa que você criou.</p>
+          <p className="mt-2 text-sm text-[var(--ink-soft)]">{t("loginHint")}</p>
           <div className="mt-6 space-y-4">
             <label className="field">
               {t("email")}
@@ -58,10 +66,10 @@ export default function LoginPage() {
           </div>
           {error && <p className="mt-4 text-sm text-[var(--danger)]">{error}</p>}
           <button className="btn btn-primary mt-6 w-full" disabled={pending}>
-            {pending ? "Entrando…" : t("login")}
+            {pending ? t("signingIn") : t("login")}
           </button>
           <p className="mt-4 text-sm text-[var(--ink-soft)]">
-            Ainda não tem empresa? <Link href="/signup" className="text-[var(--copper)]">Criar agora</Link>
+            {t("noCompany")} <Link href="/signup" className="text-[var(--copper)]">{t("createNow")}</Link>
           </p>
         </form>
       </section>

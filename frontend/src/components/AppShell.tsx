@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [ready, user, router]);
 
   if (!ready || !user) {
-    return <div className="grid min-h-screen place-items-center text-[var(--ink-soft)]">Carregando…</div>;
+    return <div className="grid min-h-screen place-items-center text-[var(--ink-soft)]">{t("loading")}</div>;
   }
 
   const nav = (

@@ -22,7 +22,7 @@ export default function UsersPage() {
     try {
       setRows(await api<UserRow[]>("/api/users"));
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : "Não foi possível carregar.");
+      setError(err instanceof RequestError ? err.message : t("error"));
     } finally {
       setLoading(false);
     }
@@ -40,7 +40,7 @@ export default function UsersPage() {
       setForm({ name: "", email: "", password: "", role: "OPERATOR" });
       await load();
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : "Não foi possível convidar.");
+      setError(err instanceof RequestError ? err.message : t("inviteFailed"));
     }
   }
 

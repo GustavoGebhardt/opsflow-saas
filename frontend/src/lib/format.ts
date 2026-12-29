@@ -8,6 +8,7 @@ export function shortDate(value: string, locale = "pt-BR"): string {
 
 export function dateTime(value: string, locale = "pt-BR"): string {
   return new Intl.DateTimeFormat(locale, {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "short",
     hour: "2-digit",
@@ -29,6 +30,10 @@ export function quantityWithUnit(quantity: number, unit: string, locale: "pt-BR"
   const forms = plurals[normalized.toLowerCase()];
   const label = forms ? (quantity === 1 ? forms.one : forms.many) : normalized;
   return `${quantity} ${label}`;
+}
+
+export function unitLabel(unit: string, locale: "pt-BR" | "en" = "pt-BR"): string {
+  return quantityWithUnit(1, unit, locale).replace(/^1\s/, "");
 }
 
 export function roleLabel(role: string, locale: "pt-BR" | "en"): string {

@@ -96,6 +96,7 @@ public class BillingService {
         Instant monthStart = YearMonth.now(ZoneOffset.UTC).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         BillingUsageRepository.UsageSnapshot snapshot = usage.snapshot(tenantId, monthStart);
         List<CheckoutHistoryItem> history = checkouts.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
+                .filter(session -> "PAID".equals(session.getStatus()) || "PENDING".equals(session.getStatus()))
                 .map(CheckoutHistoryItem::from)
                 .toList();
         return new BillingOverview(
@@ -127,6 +128,14 @@ public class BillingService {
             throw ApiException.badRequest("Método de pagamento inválido.");
         }
         UUID tenantId = TenantContext.requireTenantId();
+        List<CheckoutSession> pending = checkouts.findByTenantIdAndStatus(tenantId, "PENDING");
+        for (CheckoutSession open : pending) {
+            if (plan.code().equals(open.getPlanCode()) && normalized.equals(open.getMethod())) {
+                return CheckoutView.from(open);
+            }
+        }
+        pending.forEach(CheckoutSession::cancel);
+        checkouts.saveAll(pending);
         CheckoutSession session = new CheckoutSession(
                 UUID.randomUUID(), tenantId, plan.code(), normalized, plan.priceCents(), paymentProvider.id(), Instant.now()
         );
@@ -216,6 +225,9 @@ public class BillingService {
     private void completeCheckout(CheckoutSession session) {
         if ("PAID".equals(session.getStatus())) {
             return;
+        }
+        if (!"PENDING".equals(session.getStatus())) {
+            throw ApiException.badRequest("Este checkout não está mais aberto.");
         }
         session.complete();
         checkouts.save(session);

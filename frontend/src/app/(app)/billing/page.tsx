@@ -89,6 +89,7 @@ export default function BillingPage() {
       body: JSON.stringify({ planCode, method }),
     });
     setCheckout(session);
+    await load();
     if (session.checkoutUrl && method === "CARD") {
       window.location.href = session.checkoutUrl;
     }
@@ -152,7 +153,7 @@ export default function BillingPage() {
             </div>
             {checkout && (
               <div className="card p-5" ref={checkoutRef}>
-                <h2 className="display text-2xl">Checkout {methodLabel(checkout.method, locale)}</h2>
+                <h2 className="display text-2xl">{t("checkout")} {methodLabel(checkout.method, locale)}</h2>
                 {checkout.pixCopyPaste && (
                   <p className="mt-3 break-all rounded-xl bg-[#f7f1e6] p-3 font-mono text-sm">{checkout.pixCopyPaste}</p>
                 )}
