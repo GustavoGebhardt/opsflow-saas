@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: opsflow
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/opsflow}
+    username: ${SPRING_DATASOURCE_USERNAME:opsflow}
+    password: ${SPRING_DATASOURCE_PASSWORD:opsflow}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+opsflow:
+  jwt:
+    secret: ${OPSFLOW_JWT_SECRET:local-demo-only-change-me-use-at-least-32-chars}
+    ttl-hours: ${OPSFLOW_JWT_TTL_HOURS:12}
+  cors:
+    origins: ${OPSFLOW_CORS_ORIGINS:http://localhost:3000}
+  public-url: ${OPSFLOW_PUBLIC_URL:http://localhost:3000}
+  demo:
+    seed: ${OPSFLOW_DEMO_SEED:false}
+  payments:
+    provider: ${OPSFLOW_PAYMENT_PROVIDER:simulated}
+    webhook-secret: ${OPSFLOW_WEBHOOK_SECRET:local-demo-webhook-secret-change-me}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+      publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
+  storage:
+    provider: ${OPSFLOW_STORAGE_PROVIDER:local}
+    local-dir: ${OPSFLOW_STORAGE_LOCAL_DIR:./data/uploads}
+    s3:
+      bucket: ${OPSFLOW_S3_BUCKET:opsflow-demo}
+      region: ${AWS_REGION:us-east-1}
+      endpoint: ${OPSFLOW_S3_ENDPOINT:}
+      path-style: ${OPSFLOW_S3_PATH_STYLE:true}
+      access-key: ${AWS_ACCESS_KEY_ID:}
+      secret-key: ${AWS_SECRET_ACCESS_KEY:}
+
+logging:
+  level:
+    com.opsflow: INFO

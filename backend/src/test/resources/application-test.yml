@@ -1,0 +1,33 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+opsflow:
+  jwt:
+    secret: test-secret-must-be-at-least-32-chars
+    ttl-hours: 2
+  cors:
+    origins: http://localhost:3000
+  public-url: http://localhost:3000
+  demo:
+    seed: false
+  payments:
+    provider: simulated
+    webhook-secret: test-webhook-secret
+    stripe:
+      secret-key: ""
+      webhook-secret: ""
+      publishable-key: ""
+  storage:
+    provider: local
+    local-dir: ./target/test-uploads
+    s3:
+      bucket: opsflow-test
+      region: us-east-1
+      endpoint: ""
+      path-style: true
+      access-key: ""
+      secret-key: ""

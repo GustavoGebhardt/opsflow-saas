@@ -1,0 +1,76 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: opsflow
+      POSTGRES_USER: opsflow
+      POSTGRES_PASSWORD: opsflow
+    volumes:
+      - opsflow-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opsflow -d opsflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:4.4
+    environment:
+      SERVICES: s3
+      DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/opsflow
+      SPRING_DATASOURCE_USERNAME: opsflow
+      SPRING_DATASOURCE_PASSWORD: opsflow
+      SPRING_PROFILES_ACTIVE: demo
+      OPSFLOW_JWT_SECRET: local-demo-only-change-me-use-at-least-32-chars
+      OPSFLOW_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      OPSFLOW_PUBLIC_URL: http://localhost:3000
+      OPSFLOW_DEMO_SEED: "true"
+      OPSFLOW_PAYMENT_PROVIDER: simulated
+      OPSFLOW_WEBHOOK_SECRET: local-demo-webhook-secret-change-me
+      OPSFLOW_STORAGE_PROVIDER: s3
+      OPSFLOW_S3_BUCKET: opsflow-demo
+      OPSFLOW_S3_ENDPOINT: http://localstack:4566
+      OPSFLOW_S3_PATH_STYLE: "true"
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8080
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+volumes:
+  opsflow-pg:
