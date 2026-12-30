@@ -16,6 +16,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.net.URI;
@@ -64,7 +65,7 @@ public class S3FileStorage implements FileStorage {
                     ? "application/octet-stream"
                     : response.response().contentType();
             return new StoredObject(response.asByteArray(), type);
-        } catch (Exception ex) {
+        } catch (NoSuchKeyException ex) {
             throw ApiException.notFound("Arquivo não encontrado.");
         }
     }

@@ -1,279 +1,35 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
+import { messages, type MessageKey } from "./messages";
 
 export type Locale = "pt-BR" | "en";
+export type Translate = (key: MessageKey) => string;
 
-const dict = {
-  "pt-BR": {
-    product: "OpsFlow",
-    tagline: "Operação clara para quem vende e distribui.",
-    demoNote: "Projeto pessoal de demonstração, com dados fictícios.",
-    pageTitle: "OpsFlow — operação para varejo e distribuição",
-    login: "Entrar",
-    signingIn: "Entrando…",
-    loginHeadline: "A operação do dia, sem planilha paralela.",
-    loginLead: "Entre com a conta de demonstração da Casa Norte Distribuidora. Os dados são fictícios.",
-    loginHint: "Use a conta demo ou a empresa que você criou.",
-    loginFailed: "Não foi possível entrar.",
-    noCompany: "Ainda não tem empresa?",
-    createNow: "Criar agora",
-    signup: "Criar empresa",
-    email: "E-mail",
-    password: "Senha",
-    company: "Empresa",
-    name: "Nome",
-    dashboard: "Painel",
-    inventory: "Estoque",
-    customers: "Clientes",
-    orders: "Pedidos",
-    billing: "Planos",
-    users: "Equipe",
-    logout: "Sair",
-    search: "Buscar",
-    save: "Salvar",
-    cancel: "Cancelar",
-    loading: "Carregando…",
-    empty: "Nada por aqui ainda.",
-    error: "Não foi possível carregar.",
-    retry: "Tentar de novo",
-    revenue30: "Receita 30 dias",
-    revenue7: "Receita 7 dias",
-    orders30: "Pedidos 30 dias",
-    lowStock: "Estoque baixo",
-    customerCount: "Clientes",
-    newProduct: "Novo produto",
-    newCustomer: "Novo cliente",
-    newOrder: "Novo pedido",
-    orderNumber: "Número do pedido",
-    unit: "Unidade",
-    lowStockLimit: "Limite baixo",
-    initialStock: "Estoque inicial",
-    saveFailed: "Não foi possível salvar.",
-    inviteFailed: "Não foi possível convidar.",
-    exportFailed: "Não foi possível exportar o estoque.",
-    checkout: "Checkout",
-    confirm: "Confirmar",
-    fulfill: "Expedir",
-    demoLogin: "Entrar com a conta demo",
-    operation: "Operação",
-    catalog: "Catálogo",
-    wallet: "Carteira",
-    shipping: "Expedição",
-    subscription: "Assinatura",
-    access: "Acesso",
-    trendTitle: "Receita nos últimos 14 dias",
-    alertsTitle: "Alertas de estoque",
-    noAlerts: "Nenhum item abaixo do limite.",
-    recentOrders: "Pedidos recentes",
-    seeAll: "Ver todos",
-    order: "Pedido",
-    status: "Status",
-    total: "Total",
-    when: "Quando",
-    productName: "Produto",
-    price: "Preço",
-    stock: "Estoque",
-    open: "Abrir",
-    exportCsv: "Exportar CSV",
-    exporting: "Exportando…",
-    items: "itens",
-    item: "item",
-    previous: "Anterior",
-    next: "Próxima",
-    customer: "Cliente",
-    contact: "Contato",
-    city: "Cidade",
-    customersCount: "clientes",
-    customerCountOne: "cliente",
-    ordersCount: "pedidos",
-    orderCountOne: "pedido",
-    currentPlan: "Plano atual",
-    current: "Atual",
-    plan: "Plano",
-    products: "Produtos",
-    productsLimit: "produtos",
-    usersCount: "Usuários",
-    usersLimit: "usuários",
-    planSummarySTARTER: "Para quem está saindo da planilha.",
-    planSummaryGROWTH: "Operação diária de um time pequeno.",
-    planSummarySCALE: "Distribuidora com vários operadores.",
-    invite: "Convidar",
-    role: "Papel",
-    active: "Ativo",
-    inactive: "Inativo",
-    all: "Todos",
-    draft: "Rascunho",
-    confirmed: "Confirmado",
-    fulfilled: "Expedido",
-    cancelled: "Cancelado",
-    activeProvider: "Provedor ativo",
-    demoBillingNote: "No modo demo o pagamento é simulado e não cobra ninguém.",
-    planUsage: "Uso do plano",
-    ordersMonth: "Pedidos no mês",
-    billingHistory: "Histórico de cobrança",
-    noBillingHistory: "Nenhuma cobrança registrada ainda.",
-    paymentMethod: "Método",
-    cardSandbox: "Cartão sandbox",
-    sandboxConfirm: "No sandbox, confirme o pagamento para ativar o plano. Nenhum valor real é cobrado.",
-    simulatePayment: "Simular pagamento",
-    free: "Grátis",
-  },
-  en: {
-    product: "OpsFlow",
-    tagline: "Clear operations for retailers and distributors.",
-    demoNote: "Personal demonstration project with fictional data.",
-    pageTitle: "OpsFlow — operations for retail and distribution",
-    login: "Sign in",
-    signingIn: "Signing in…",
-    loginHeadline: "The day's operation, without a parallel spreadsheet.",
-    loginLead: "Sign in with the Casa Norte Distribuidora demo account. The data is fictional.",
-    loginHint: "Use the demo account or a company you created.",
-    loginFailed: "Could not sign in.",
-    noCompany: "No company yet?",
-    createNow: "Create one now",
-    signup: "Create company",
-    email: "Email",
-    password: "Password",
-    company: "Company",
-    name: "Name",
-    dashboard: "Dashboard",
-    inventory: "Inventory",
-    customers: "Customers",
-    orders: "Orders",
-    billing: "Plans",
-    users: "Team",
-    logout: "Sign out",
-    search: "Search",
-    save: "Save",
-    cancel: "Cancel",
-    loading: "Loading…",
-    empty: "Nothing here yet.",
-    error: "Could not load this view.",
-    retry: "Try again",
-    revenue30: "Revenue 30 days",
-    revenue7: "Revenue 7 days",
-    orders30: "Orders 30 days",
-    lowStock: "Low stock",
-    customerCount: "Customers",
-    newProduct: "New product",
-    newCustomer: "New customer",
-    newOrder: "New order",
-    orderNumber: "Order number",
-    unit: "Unit",
-    lowStockLimit: "Low-stock limit",
-    initialStock: "Initial stock",
-    saveFailed: "Could not save.",
-    inviteFailed: "Could not invite.",
-    exportFailed: "Could not export inventory.",
-    checkout: "Checkout",
-    confirm: "Confirm",
-    fulfill: "Fulfill",
-    demoLogin: "Sign in with the demo account",
-    operation: "Operations",
-    catalog: "Catalog",
-    wallet: "Accounts",
-    shipping: "Fulfillment",
-    subscription: "Subscription",
-    access: "Access",
-    trendTitle: "Revenue in the last 14 days",
-    alertsTitle: "Stock alerts",
-    noAlerts: "No items below the threshold.",
-    recentOrders: "Recent orders",
-    seeAll: "See all",
-    order: "Order",
-    status: "Status",
-    total: "Total",
-    when: "When",
-    productName: "Product",
-    price: "Price",
-    stock: "Stock",
-    open: "Open",
-    exportCsv: "Export CSV",
-    exporting: "Exporting…",
-    items: "items",
-    item: "item",
-    previous: "Previous",
-    next: "Next",
-    customer: "Customer",
-    contact: "Contact",
-    city: "City",
-    customersCount: "customers",
-    customerCountOne: "customer",
-    ordersCount: "orders",
-    orderCountOne: "order",
-    currentPlan: "Current plan",
-    current: "Current",
-    plan: "Plan",
-    products: "Products",
-    productsLimit: "products",
-    usersCount: "Users",
-    usersLimit: "users",
-    planSummarySTARTER: "For teams leaving the spreadsheet behind.",
-    planSummaryGROWTH: "Daily operations for a small team.",
-    planSummarySCALE: "A distributor with several operators.",
-    invite: "Invite",
-    role: "Role",
-    active: "Active",
-    inactive: "Inactive",
-    all: "All",
-    draft: "Draft",
-    confirmed: "Confirmed",
-    fulfilled: "Fulfilled",
-    cancelled: "Cancelled",
-    activeProvider: "Active provider",
-    demoBillingNote: "Demo payments are simulated and do not charge anyone.",
-    planUsage: "Plan usage",
-    ordersMonth: "Orders this month",
-    billingHistory: "Billing history",
-    noBillingHistory: "No charges recorded yet.",
-    paymentMethod: "Method",
-    cardSandbox: "Sandbox card",
-    sandboxConfirm: "In the sandbox, confirm the payment to activate the plan. No real amount is charged.",
-    simulatePayment: "Simulate payment",
-    free: "Free",
-  },
-} as const;
+const STORAGE_KEY = "opsflow.locale";
+const listeners = new Set<() => void>();
 
-type Key = keyof typeof dict["pt-BR"];
-
-const I18nContext = createContext<{
-  locale: Locale;
-  t: (key: Key) => string;
-  toggle: () => void;
-} | null>(null);
-
-export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocale] = useState<Locale>("pt-BR");
-
-  useEffect(() => {
-    const stored = localStorage.getItem("opsflow.locale");
-    if (stored === "en" || stored === "pt-BR") setLocale(stored);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.lang = locale;
-    document.title = dict[locale].pageTitle;
-  }, [locale]);
-
-  const value = useMemo(
-    () => ({
-      locale,
-      t: (key: Key) => dict[locale][key],
-      toggle: () => {
-        const next = locale === "pt-BR" ? "en" : "pt-BR";
-        localStorage.setItem("opsflow.locale", next);
-        setLocale(next);
-      },
-    }),
-    [locale],
-  );
-
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+function readLocale(): Locale {
+  return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "pt-BR";
 }
 
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+function toggle() {
+  localStorage.setItem(STORAGE_KEY, readLocale() === "en" ? "pt-BR" : "en");
+  listeners.forEach((listener) => listener());
+}
+
+/** The chosen language lives in localStorage; every component and open tab reads the same value. */
 export function useI18n() {
-  const ctx = useContext(I18nContext);
-  if (!ctx) throw new Error("I18nProvider missing");
-  return ctx;
+  const locale = useSyncExternalStore<Locale>(subscribe, readLocale, () => "pt-BR");
+  const t = useCallback<Translate>((key) => messages[locale][key], [locale]);
+  return { locale, t, toggle };
 }

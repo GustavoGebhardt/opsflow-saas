@@ -4,29 +4,37 @@ OpsFlow is Gustavo Gebhardt's personal demonstration project: a multi-tenant ope
 
 This is not a commercial product. Demo companies, people, documents and catalog items are fictional.
 
+## The idea
+
+One square is one order. The Today screen shows the last 30 days, one column a day: ink squares have shipped, orange ones are waiting for someone, hollow ones still need confirmation. Pick a square, ship it, and the next order is already selected. The same square measures stock against its minimum, plan usage and what each role can do. The rules are in [DESIGN.md](frontend/DESIGN.md).
+
+![Today](docs/screenshots/dashboard.png)
+
 ## Screenshots
 
-| Dashboard | Inventory |
+| Home, with a grid anyone can try before signing in | Order |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Inventory](docs/screenshots/inventory.png) |
+| ![Home](docs/screenshots/home.png) | ![Order](docs/screenshots/order.png) |
 
-| Orders | Billing |
+| Orders | Inventory |
 | --- | --- |
-| ![Orders](docs/screenshots/orders.png) | ![Billing Pix checkout](docs/screenshots/billing.png) |
+| ![Orders](docs/screenshots/orders.png) | ![Inventory](docs/screenshots/inventory.png) |
 
-| Plan usage | Team |
+| Plans | Team |
 | --- | --- |
-| ![Plan usage](docs/screenshots/billing-usage.png) | ![Team](docs/screenshots/users.png) |
+| ![Plans](docs/screenshots/billing.png) | ![Team](docs/screenshots/users.png) |
 
-| Login | Mobile dashboard |
+| Login | Today on a phone |
 | --- | --- |
-| ![Login](docs/screenshots/login.png) | ![Mobile dashboard](docs/screenshots/dashboard-mobile.png) |
+| ![Login](docs/screenshots/login.png) | <img src="docs/screenshots/dashboard-mobile.png" alt="Today on a phone" width="300"> |
 
 ## What it does
 
 - Sign up a company, log in, and work inside that tenant only
 - Roles: owner/admin, operator, viewer
-- Dashboard with revenue, orders, low stock and a 14-day trend
+- Today screen: every recent order as a square, the shipping queue, products below minimum and a 14-day revenue trend
+- Command menu (Cmd+K) for products, customers, orders and screens
+- Portuguese and English, desktop and phone, keyboard and screen reader
 - Inventory with stock movements, low-stock alerts and CSV export
 - Customers and orders with search, filters and pagination
 - Plan tiers (Starter, Growth, Scale) with usage limits
@@ -119,7 +127,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Backend integration tests use Testcontainers and PostgreSQL. They cover signup, tenant isolation, viewer authorization, order stock movements, and signed idempotent webhooks.
+Backend integration tests use Testcontainers and PostgreSQL. They cover signup, tenant isolation, role authorization, order stock movements, concurrent confirmations, plan limits, file rules, and signed idempotent webhooks.
 
 ## Configuration
 

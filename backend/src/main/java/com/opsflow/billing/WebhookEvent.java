@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+/** Rows are written by {@link WebhookEventRepository#claim}. */
 @Entity
 @Table(name = "webhook_events")
 public class WebhookEvent {
@@ -31,13 +32,4 @@ public class WebhookEvent {
     private Instant processedAt;
 
     protected WebhookEvent() {}
-
-    public WebhookEvent(UUID id, String provider, String eventId, String eventType, String payload, Instant processedAt) {
-        this.id = id;
-        this.provider = provider;
-        this.eventId = eventId;
-        this.eventType = eventType;
-        this.payload = payload;
-        this.processedAt = processedAt;
-    }
 }

@@ -2,15 +2,14 @@ package com.opsflow.dashboard;
 
 import com.opsflow.customers.CustomerService;
 import com.opsflow.inventory.InventoryService;
-import com.opsflow.orders.SalesOrder;
 import com.opsflow.orders.SalesOrderRepository;
+import com.opsflow.shared.BusinessTime;
 import com.opsflow.shared.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,20 +38,19 @@ public class DashboardService {
         Instant from7 = now.minus(7, ChronoUnit.DAYS);
         long revenue30 = orders.revenueSince(tenantId, from30);
         long revenue7 = orders.revenueSince(tenantId, from7);
-        long orders30 = orders.confirmedSince(tenantId, from30).size();
+        long orders30 = orders.countConfirmedSince(tenantId, from30);
         long lowStock = inventory.countLowStock();
         long customerCount = customers.count();
 
         Map<LocalDate, long[]> buckets = new LinkedHashMap<>();
-        LocalDate start = LocalDate.now(ZoneOffset.UTC).minusDays(13);
+        LocalDate start = BusinessTime.dayOf(now).minusDays(13);
         for (int i = 0; i < 14; i++) {
             buckets.put(start.plusDays(i), new long[]{0, 0});
         }
-        for (SalesOrder order : orders.confirmedSince(tenantId, start.atStartOfDay().toInstant(ZoneOffset.UTC))) {
-            LocalDate day = order.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
-            long[] bucket = buckets.get(day);
+        for (SalesOrderRepository.Sale sale : orders.confirmedSince(tenantId, BusinessTime.startOfDay(start))) {
+            long[] bucket = buckets.get(BusinessTime.dayOf(sale.createdAt()));
             if (bucket != null) {
-                bucket[0] += order.getTotalCents();
+                bucket[0] += sale.totalCents();
                 bucket[1] += 1;
             }
         }

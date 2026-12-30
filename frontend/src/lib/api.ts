@@ -28,6 +28,16 @@ export function setToken(token: string | null) {
   else localStorage.removeItem("opsflow.token");
 }
 
+/** Fired when the API rejects a token that was in use, so the session can end in one place. */
+export const SESSION_EXPIRED = "opsflow:session-expired";
+
+function reportExpiredSession(status: number) {
+  if (status === 401 && getToken()) {
+    setToken(null);
+    window.dispatchEvent(new Event(SESSION_EXPIRED));
+  }
+}
+
 function authHeaders(init: RequestInit = {}): Headers {
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
@@ -44,6 +54,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
   if (!response.ok) {
+    reportExpiredSession(response.status);
     throw new RequestError(response.status, data ?? { code: "ERROR", message: "Falha na requisição." });
   }
   return data as T;
@@ -52,9 +63,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export async function apiBlob(path: string): Promise<Blob> {
   const response = await fetch(`${API_URL}${path}`, { headers: authHeaders() });
   if (!response.ok) {
+    reportExpiredSession(response.status);
     throw new RequestError(response.status, { code: "ERROR", message: "Não foi possível baixar o arquivo." });
   }
   return response.blob();
 }
-
-export { API_URL };

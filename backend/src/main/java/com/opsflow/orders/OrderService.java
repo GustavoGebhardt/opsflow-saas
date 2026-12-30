@@ -5,9 +5,11 @@ import com.opsflow.customers.CustomerService;
 import com.opsflow.inventory.InventoryService;
 import com.opsflow.shared.Access;
 import com.opsflow.shared.ApiException;
+import com.opsflow.shared.BusinessTime;
 import com.opsflow.shared.PageResponse;
 import com.opsflow.shared.TenantContext;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -18,11 +20,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderService {
@@ -52,7 +56,10 @@ public class OrderService {
                 status == null ? "" : status.trim(),
                 PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "createdAt"))
         );
-        return PageResponse.from(result, this::toView);
+        Map<UUID, String> customerNames = customers.namesById(
+                result.stream().map(SalesOrder::getCustomerId).collect(Collectors.toSet())
+        );
+        return PageResponse.from(result, order -> toView(order, customerNames));
     }
 
     @Transactional(readOnly = true)
@@ -64,8 +71,8 @@ public class OrderService {
     public OrderView create(OrderRequest request) {
         Access.requireWrite();
         UUID tenantId = TenantContext.requireTenantId();
-        Instant monthStart = YearMonth.now(ZoneOffset.UTC).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        planLimits.assertCanAddOrder(orders.countByTenantIdAndCreatedAtGreaterThanEqual(tenantId, monthStart));
+        Instant monthStart = BusinessTime.startOfMonth(Instant.now());
+        planLimits.assertCanAddOrder(() -> orders.countByTenantIdAndCreatedAtGreaterThanEqual(tenantId, monthStart));
         var customer = customers.requireActive(request.customerId());
         SalesOrder order = new SalesOrder(
                 UUID.randomUUID(),
@@ -84,11 +91,12 @@ public class OrderService {
     @Transactional
     public OrderView update(UUID id, OrderRequest request) {
         Access.requireWrite();
-        SalesOrder order = require(id);
+        SalesOrder order = requireForUpdate(id);
         if (!"DRAFT".equals(order.getStatus())) {
             throw ApiException.badRequest("Só é possível editar pedidos em rascunho.");
         }
         var customer = customers.requireActive(request.customerId());
+        order.changeCustomer(customer.id());
         order.setNotes(blankToNull(request.notes()));
         order.replaceItems(buildItems(order, request.items()));
         return toView(order);
@@ -97,14 +105,14 @@ public class OrderService {
     @Transactional
     public OrderView confirm(UUID id) {
         Access.requireWrite();
-        SalesOrder order = require(id);
+        SalesOrder order = requireForUpdate(id);
         if (!"DRAFT".equals(order.getStatus())) {
             throw ApiException.badRequest("Apenas rascunhos podem ser confirmados.");
         }
         if (order.getItems().isEmpty()) {
             throw ApiException.badRequest("Inclua ao menos um item.");
         }
-        for (OrderItem item : order.getItems()) {
+        for (OrderItem item : itemsInLockOrder(order)) {
             inventory.consumeForOrder(item.getProductId(), item.getQuantity(), order.getId());
         }
         order.confirm();
@@ -114,7 +122,7 @@ public class OrderService {
     @Transactional
     public OrderView fulfill(UUID id) {
         Access.requireWrite();
-        SalesOrder order = require(id);
+        SalesOrder order = requireForUpdate(id);
         if (!"CONFIRMED".equals(order.getStatus())) {
             throw ApiException.badRequest("Apenas pedidos confirmados podem ser expedidos.");
         }
@@ -125,12 +133,12 @@ public class OrderService {
     @Transactional
     public OrderView cancel(UUID id) {
         Access.requireWrite();
-        SalesOrder order = require(id);
+        SalesOrder order = requireForUpdate(id);
         if ("FULFILLED".equals(order.getStatus()) || "CANCELLED".equals(order.getStatus())) {
             throw ApiException.badRequest("Este pedido não pode ser cancelado.");
         }
         if ("CONFIRMED".equals(order.getStatus())) {
-            for (OrderItem item : order.getItems()) {
+            for (OrderItem item : itemsInLockOrder(order)) {
                 inventory.restoreForOrder(item.getProductId(), item.getQuantity(), order.getId());
             }
         }
@@ -153,29 +161,38 @@ public class OrderService {
         return items;
     }
 
+    /** Always lock products in the same order, so orders that share items cannot deadlock. */
+    private static List<OrderItem> itemsInLockOrder(SalesOrder order) {
+        return order.getItems().stream().sorted(Comparator.comparing(OrderItem::getProductId)).toList();
+    }
+
+    private SalesOrder requireForUpdate(UUID id) {
+        return orders.findForUpdate(id, TenantContext.requireTenantId())
+                .orElseThrow(() -> ApiException.notFound("Pedido não encontrado."));
+    }
+
     private SalesOrder require(UUID id) {
         return orders.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> ApiException.notFound("Pedido não encontrado."));
     }
 
+    /** Safe because orders are never deleted and assertCanAddOrder already serialized this tenant's creations. */
     private String nextNumber(UUID tenantId) {
         long count = orders.countByTenantId(tenantId) + 1;
         return "PED-%04d".formatted(count);
     }
 
     private OrderView toView(SalesOrder order) {
-        String customerName;
-        try {
-            customerName = customers.get(order.getCustomerId()).name();
-        } catch (ApiException ex) {
-            customerName = "Cliente";
-        }
+        return toView(order, customers.namesById(Set.of(order.getCustomerId())));
+    }
+
+    private static OrderView toView(SalesOrder order, Map<UUID, String> customerNames) {
         return new OrderView(
                 order.getId(),
                 order.getNumber(),
                 order.getStatus(),
                 order.getCustomerId(),
-                customerName,
+                customerNames.get(order.getCustomerId()),
                 order.getNotes(),
                 order.getTotalCents(),
                 order.getCreatedAt(),
@@ -194,10 +211,10 @@ public class OrderService {
     public record OrderRequest(
             @NotNull UUID customerId,
             @Size(max = 1000) String notes,
-            @NotEmpty List<@Valid OrderItemRequest> items
+            @NotEmpty @Size(max = 200) List<@Valid OrderItemRequest> items
     ) {}
 
-    public record OrderItemRequest(@NotNull UUID productId, @Min(1) int quantity) {}
+    public record OrderItemRequest(@NotNull UUID productId, @Min(1) @Max(1_000_000) int quantity) {}
 
     public record OrderItemView(
             UUID id, UUID productId, String sku, String productName,

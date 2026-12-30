@@ -3,6 +3,7 @@ package com.opsflow.inventory;
 import com.opsflow.files.FileService;
 import com.opsflow.shared.PageResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,8 +36,8 @@ public class InventoryController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Boolean active,
             @RequestParam(defaultValue = "false") boolean lowStock,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) int size
     ) {
         return inventory.list(q, active, lowStock, page, size);
     }
@@ -75,8 +76,8 @@ public class InventoryController {
     @GetMapping("/{id}/movements")
     public PageResponse<InventoryService.MovementView> movements(
             @PathVariable UUID id,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) int size
     ) {
         return inventory.movements(id, page, size);
     }

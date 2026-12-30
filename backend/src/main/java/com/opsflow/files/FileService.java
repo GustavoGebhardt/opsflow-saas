@@ -11,11 +11,14 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class FileService {
 
     private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/png", "image/webp", "text/csv");
+
+    private static final Pattern FOLDER = Pattern.compile("[a-z0-9-]{1,40}");
 
     private final FileStorage storage;
     private final StoredFileRepository files;
@@ -30,6 +33,9 @@ public class FileService {
         Access.requireWrite();
         if (file == null || file.isEmpty()) {
             throw ApiException.badRequest("Envie um arquivo.");
+        }
+        if (!FOLDER.matcher(folder).matches()) {
+            throw ApiException.badRequest("Pasta inválida.");
         }
         String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType();
         if (!ALLOWED.contains(contentType)) {

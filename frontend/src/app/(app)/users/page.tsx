@@ -1,87 +1,81 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
-import { PageState } from "@/components/ui";
-import { api, RequestError } from "@/lib/api";
+import { FormEvent, useState } from "react";
+import { AccessTable } from "@/components/AccessTable";
+import { Field, Dialog, FormError, PageHeader, PageState } from "@/components/ui";
+import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { useSession } from "@/lib/session";
+import { useCanManage } from "@/lib/session";
 import type { Role, UserRow } from "@/lib/types";
+import { useAction, useApi } from "@/lib/useApi";
+
+const roles: Role[] = ["OWNER", "ADMIN", "OPERATOR", "VIEWER"];
 
 export default function UsersPage() {
-  const { user } = useSession();
   const { t, locale } = useI18n();
-  const [rows, setRows] = useState<UserRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "OPERATOR" as Role });
-  const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
+  const canManage = useCanManage();
+  const [inviting, setInviting] = useState(false);
+  const { data: rows, loading, error, reload } = useApi<UserRow[]>("/api/users", t("error"));
 
-  async function load() {
-    setLoading(true);
-    try {
-      setRows(await api<UserRow[]>("/api/users"));
-    } catch (err) {
-      setError(err instanceof RequestError ? err.message : t("error"));
-    } finally {
-      setLoading(false);
-    }
-  }
+  return (
+    <>
+      <PageHeader title={t("users")}>
+        {canManage && <button className="btn btn-primary" onClick={() => setInviting(true)}>{t("invite")}</button>}
+      </PageHeader>
+      <div className="grid items-start gap-x-16 gap-y-14 xl:grid-cols-[1.2fr_1fr]">
+        <PageState loading={loading} error={error} onRetry={reload}>
+          <div className="table-wrap">
+            <table className="ledger">
+              <thead><tr><th>{t("name")}</th><th>{t("role")}</th><th className="max-sm:hidden">{t("status")}</th></tr></thead>
+              <tbody>
+                {rows?.map((row) => (
+                  <tr key={row.id}>
+                    <td><span className="font-medium">{row.name}</span><span className="block text-soft">{row.email}</span></td>
+                    <td>{roleLabel(row.role, locale)}</td>
+                    <td className="max-sm:hidden">{row.active ? t("active") : t("inactive")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </PageState>
+        <section>
+          <h2 className="mb-3">{t("whatRoleCan")}</h2>
+          <AccessTable />
+        </section>
+      </div>
+      {inviting && (
+        <Dialog title={t("inviteTitle")} onClose={() => setInviting(false)}>
+          <InviteForm onDone={() => { setInviting(false); reload(); }} />
+        </Dialog>
+      )}
+    </>
+  );
+}
 
-  useEffect(() => {
-    void load();
-  }, []);
+function InviteForm({ onDone }: { onDone: () => void }) {
+  const { t, locale } = useI18n();
+  const { run, pending, error } = useAction(t("inviteFailed"));
 
-  async function invite(event: FormEvent) {
+  async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    try {
-      await api("/api/users", { method: "POST", body: JSON.stringify(form) });
-      setForm({ name: "", email: "", password: "", role: "OPERATOR" });
-      await load();
-    } catch (err) {
-      setError(err instanceof RequestError ? err.message : t("inviteFailed"));
-    }
+    const body = JSON.stringify(Object.fromEntries(new FormData(event.currentTarget)));
+    if (await run(() => api("/api/users", { method: "POST", body }))) onDone();
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-sm uppercase tracking-[0.16em] text-[var(--copper)]">{t("access")}</p>
-        <h1 className="display text-4xl">{t("users")}</h1>
-      </div>
-      <PageState loading={loading} error={error} onRetry={load}>
-        <div className="card overflow-hidden">
-          <table className="table">
-            <thead><tr><th>{t("name")}</th><th>{t("email")}</th><th>{t("role")}</th><th>{t("status")}</th></tr></thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.name}</td>
-                  <td>{row.email}</td>
-                  <td>{roleLabel(row.role, locale)}</td>
-                  <td><span className={`badge ${row.active ? "badge-ok" : "badge-muted"}`}>{row.active ? t("active") : t("inactive")}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {canManage && (
-          <form className="card grid gap-3 p-5 md:grid-cols-5" onSubmit={invite}>
-            <label className="field">{t("name")}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-            <label className="field">{t("email")}<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
-            <label className="field">{t("password")}<input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
-            <label className="field">{t("role")}
-              <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-                <option value="ADMIN">{roleLabel("ADMIN", locale)}</option>
-                <option value="OPERATOR">{roleLabel("OPERATOR", locale)}</option>
-                <option value="VIEWER">{roleLabel("VIEWER", locale)}</option>
-              </select>
-            </label>
-            <button className="btn btn-primary self-end">{t("invite")}</button>
-          </form>
-        )}
-      </PageState>
-    </div>
+    <form onSubmit={invite} className="grid gap-4">
+      <Field label={t("name")}><input name="name" autoComplete="off" required /></Field>
+      <Field label={t("email")}><input name="email" type="email" autoComplete="off" required /></Field>
+      <Field label={t("password")}><input name="password" type="password" minLength={8} autoComplete="new-password" required /></Field>
+      <Field label={t("role")}>
+        <select name="role" defaultValue="OPERATOR">
+          {roles.filter((role) => role !== "OWNER").map((role) => <option key={role} value={role}>{roleLabel(role, locale)}</option>)}
+        </select>
+      </Field>
+      <FormError>{error}</FormError>
+      <button className="btn btn-primary" disabled={pending}>{pending ? t("saving") : t("invite")}</button>
+    </form>
   );
 }

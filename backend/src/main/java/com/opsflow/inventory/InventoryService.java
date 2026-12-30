@@ -6,6 +6,7 @@ import com.opsflow.shared.Access;
 import com.opsflow.shared.ApiException;
 import com.opsflow.shared.PageResponse;
 import com.opsflow.shared.TenantContext;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -24,6 +25,10 @@ import java.util.UUID;
 
 @Service
 public class InventoryService {
+
+    /** Together with the order limits, these keep every total far from overflowing a long. */
+    private static final long MAX_PRICE_CENTS = 9_999_999_999L;
+    private static final int MAX_QUANTITY = 1_000_000;
 
     private final ProductRepository products;
     private final StockMovementRepository movements;
@@ -64,7 +69,7 @@ public class InventoryService {
     public ProductView create(ProductRequest request) {
         Access.requireWrite();
         UUID tenantId = TenantContext.requireTenantId();
-        planLimits.assertCanAddProduct(products.countByTenantId(tenantId));
+        planLimits.assertCanAddProduct(() -> products.countByTenantId(tenantId));
         String sku = request.sku().trim().toUpperCase(Locale.ROOT);
         if (products.existsByTenantIdAndSkuIgnoreCase(tenantId, sku)) {
             throw ApiException.conflict("Já existe um produto com este SKU.");
@@ -84,7 +89,7 @@ public class InventoryService {
     @Transactional
     public ProductView update(UUID id, ProductRequest request) {
         Access.requireWrite();
-        Product product = require(id);
+        Product product = requireForUpdate(id);
         String sku = request.sku().trim().toUpperCase(Locale.ROOT);
         if (!product.getSku().equalsIgnoreCase(sku)
                 && products.existsByTenantIdAndSkuIgnoreCase(product.getTenantId(), sku)) {
@@ -101,7 +106,7 @@ public class InventoryService {
     @Transactional
     public ProductView move(UUID id, MovementRequest request) {
         Access.requireWrite();
-        Product product = require(id);
+        Product product = requireForUpdate(id);
         String type = request.type().toUpperCase(Locale.ROOT);
         int qty = request.quantity();
         if (("IN".equals(type) || "OUT".equals(type)) && qty < 1) {
@@ -125,13 +130,13 @@ public class InventoryService {
 
     @Transactional
     public void consumeForOrder(UUID productId, int quantity, UUID orderId) {
-        Product product = require(productId);
+        Product product = requireForUpdate(productId);
         applyMovement(product, "OUT", -quantity, "Pedido confirmado", "ORDER", orderId);
     }
 
     @Transactional
     public void restoreForOrder(UUID productId, int quantity, UUID orderId) {
-        Product product = require(productId);
+        Product product = requireForUpdate(productId);
         applyMovement(product, "IN", quantity, "Pedido cancelado", "ORDER", orderId);
     }
 
@@ -164,7 +169,10 @@ public class InventoryService {
     @Transactional
     public ProductView attachImage(UUID id, MultipartFile file) {
         Access.requireWrite();
-        Product product = require(id);
+        Product product = requireForUpdate(id);
+        if (file.getContentType() == null || !file.getContentType().startsWith("image/")) {
+            throw ApiException.badRequest("Envie uma imagem.");
+        }
         var stored = fileService.upload(file, "products");
         product.setImageKey(stored.key());
         return ProductView.from(product);
@@ -176,13 +184,13 @@ public class InventoryService {
         UUID tenantId = TenantContext.requireTenantId();
         StringBuilder csv = new StringBuilder("sku,nome,unidade,preco,estoque,limite\n");
         products.search(tenantId, "", null, false, PageRequest.of(0, 5000, Sort.by("sku")))
-                .forEach(p -> csv.append(p.getSku()).append(',')
-                        .append(escape(p.getName())).append(',')
-                        .append(p.getUnit()).append(',')
+                .forEach(p -> csv.append(csvField(p.getSku())).append(',')
+                        .append(csvField(p.getName())).append(',')
+                        .append(csvField(p.getUnit())).append(',')
                         .append(p.getPriceCents()).append(',')
                         .append(p.getStockQuantity()).append(',')
                         .append(p.getLowStockThreshold()).append('\n'));
-        return fileService.storeBytes("exports", "estoque-" + Instant.now().getEpochSecond() + ".csv",
+        return fileService.storeBytes("exports", "estoque-" + UUID.randomUUID() + ".csv",
                 csv.toString().getBytes(StandardCharsets.UTF_8), "text/csv");
     }
 
@@ -204,6 +212,11 @@ public class InventoryService {
         }
     }
 
+    private Product requireForUpdate(UUID id) {
+        return products.findForUpdate(id, TenantContext.requireTenantId())
+                .orElseThrow(() -> ApiException.notFound("Produto não encontrado."));
+    }
+
     private Product require(UUID id) {
         return products.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> ApiException.notFound("Produto não encontrado."));
@@ -213,11 +226,13 @@ public class InventoryService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    private static String escape(String value) {
-        if (value.contains(",") || value.contains("\"")) {
-            return '"' + value.replace("\"", "\"\"") + '"';
+    private static String csvField(String value) {
+        // Spreadsheets run cells that start with these characters as formulas.
+        String safe = !value.isEmpty() && "=+-@".indexOf(value.charAt(0)) >= 0 ? "'" + value : value;
+        if (safe.contains(",") || safe.contains("\"") || safe.contains("\n") || safe.contains("\r")) {
+            return '"' + safe.replace("\"", "\"\"") + '"';
         }
-        return value;
+        return safe;
     }
 
     public record ProductRequest(
@@ -225,16 +240,16 @@ public class InventoryService {
             @NotBlank @Size(max = 180) String name,
             @Size(max = 1000) String description,
             @NotBlank @Size(max = 20) String unit,
-            @NotNull @Min(0) Long priceCents,
-            @Min(0) Long costCents,
+            @NotNull @Min(0) @Max(MAX_PRICE_CENTS) Long priceCents,
+            @Min(0) @Max(MAX_PRICE_CENTS) Long costCents,
             @NotNull @Min(0) Integer lowStockThreshold,
-            @Min(0) Integer initialStock,
+            @Min(0) @Max(MAX_QUANTITY) Integer initialStock,
             Boolean active
     ) {}
 
     public record MovementRequest(
             @NotBlank String type,
-            @NotNull Integer quantity,
+            @NotNull @Max(MAX_QUANTITY) Integer quantity,
             @Size(max = 240) String reason
     ) {}
 

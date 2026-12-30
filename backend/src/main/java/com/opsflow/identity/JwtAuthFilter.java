@@ -22,10 +22,12 @@ import java.util.List;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final UserAccountRepository users;
     private final JsonMapper mapper;
 
-    public JwtAuthFilter(JwtService jwtService, JsonMapper mapper) {
+    public JwtAuthFilter(JwtService jwtService, UserAccountRepository users, JsonMapper mapper) {
         this.jwtService = jwtService;
+        this.users = users;
         this.mapper = mapper;
     }
 
@@ -36,7 +38,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
             if (header != null && header.startsWith("Bearer ")) {
                 try {
-                    TenantContext.CurrentUser user = jwtService.parse(header.substring(7));
+                    TenantContext.CurrentUser user = currentState(jwtService.parse(header.substring(7)));
                     TenantContext.set(user);
                     var authentication = new UsernamePasswordAuthenticationToken(
                             user,
@@ -54,6 +56,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             TenantContext.clear();
             SecurityContextHolder.clearContext();
         }
+    }
+
+    /** The token proves who is calling; whether they are active, and with which role, comes from the database. */
+    private TenantContext.CurrentUser currentState(TenantContext.CurrentUser claims) {
+        return users.findByIdAndTenantId(claims.userId(), claims.tenantId())
+                .filter(UserAccount::isActive)
+                .map(user -> new TenantContext.CurrentUser(
+                        user.getId(), user.getTenantId(), user.getEmail(), user.getName(), user.getRole()
+                ))
+                .orElseThrow(() -> ApiException.unauthorized("Sessão inválida ou expirada."));
     }
 
     private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {

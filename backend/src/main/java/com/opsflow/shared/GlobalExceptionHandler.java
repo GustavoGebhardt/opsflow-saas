@@ -1,6 +1,7 @@
 package com.opsflow.shared;
 
-import jakarta.validation.ConstraintViolationException;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -12,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -19,6 +21,7 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String UNIQUE_VIOLATION = "23505";
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
@@ -32,12 +35,6 @@ public class GlobalExceptionHandler {
                 .forEach(error -> fields.put(error.getField(), error.getDefaultMessage()));
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of("VALIDATION_ERROR", "Há campos inválidos no formulário.", fields));
-    }
-
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConstraint(ConstraintViolationException ex) {
-        return ResponseEntity.badRequest()
-                .body(ErrorResponse.of("VALIDATION_ERROR", ex.getMessage()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -58,8 +55,31 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("FORBIDDEN", "Você não tem permissão para esta ação."));
     }
 
+    @ExceptionHandler(TypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(TypeMismatchException ex) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of("BAD_REQUEST", "Há parâmetros inválidos na requisição."));
+    }
+
+    /** Unique constraints are the last line of defence when two requests pass the service checks together. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleIntegrity(DataIntegrityViolationException ex) {
+        if (ex.getMostSpecificCause() instanceof SQLException sql && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ErrorResponse.of("CONFLICT", "Já existe um registro com estes dados."));
+        }
+        return handleGeneric(ex);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
+        // Spring MVC's own errors (unknown route, wrong method, oversized upload...) carry their status.
+        if (ex instanceof org.springframework.web.ErrorResponse mvc && mvc.getStatusCode().is4xxClientError()) {
+            HttpStatus status = HttpStatus.valueOf(mvc.getStatusCode().value());
+            String message = status == HttpStatus.NOT_FOUND ? "Recurso não encontrado." : "Requisição inválida.";
+            return ResponseEntity.status(status).headers(mvc.getHeaders())
+                    .body(ErrorResponse.of(status.name(), message));
+        }
         log.error("Unhandled error", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of("INTERNAL_ERROR", "Ocorreu um erro inesperado."));

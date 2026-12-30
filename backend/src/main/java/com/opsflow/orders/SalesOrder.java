@@ -87,6 +87,11 @@ public class SalesOrder {
         this.updatedAt = Instant.now();
     }
 
+    public void changeCustomer(UUID customerId) {
+        this.customerId = customerId;
+        this.updatedAt = Instant.now();
+    }
+
     public void setNotes(String notes) {
         this.notes = notes;
         this.updatedAt = Instant.now();

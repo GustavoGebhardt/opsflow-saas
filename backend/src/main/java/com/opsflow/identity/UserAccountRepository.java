@@ -10,6 +10,5 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     Optional<UserAccount> findByEmailIgnoreCase(String email);
     Optional<UserAccount> findByIdAndTenantId(UUID id, UUID tenantId);
     List<UserAccount> findByTenantIdOrderByNameAsc(UUID tenantId);
-    boolean existsByTenantIdAndEmailIgnoreCase(UUID tenantId, String email);
     long countByTenantIdAndActiveTrue(UUID tenantId);
 }

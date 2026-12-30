@@ -41,7 +41,7 @@ public class UserService {
     public UserView invite(InviteRequest request) {
         Access.requireUserAdmin();
         UUID tenantId = TenantContext.requireTenantId();
-        planLimits.assertCanAddUser(users.countByTenantIdAndActiveTrue(tenantId));
+        planLimits.assertCanAddUser(() -> users.countByTenantIdAndActiveTrue(tenantId));
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (users.findByEmailIgnoreCase(email).isPresent()) {
             throw ApiException.conflict("Já existe uma conta com este e-mail.");
@@ -71,6 +71,9 @@ public class UserService {
         if (user.getRole() == Role.OWNER && request.role() != null && request.role() != Role.OWNER) {
             throw ApiException.badRequest("O owner não pode perder esse papel.");
         }
+        if (user.getRole() != Role.OWNER && request.role() == Role.OWNER) {
+            throw ApiException.badRequest("Não é possível promover outro usuário a owner.");
+        }
         if (request.name() != null && !request.name().isBlank()) {
             user.setName(request.name().trim());
         }
@@ -81,6 +84,9 @@ public class UserService {
             if (user.getRole() == Role.OWNER && !request.active()) {
                 throw ApiException.badRequest("O owner não pode ser desativado.");
             }
+            if (request.active() && !user.isActive()) {
+                planLimits.assertCanAddUser(() -> users.countByTenantIdAndActiveTrue(tenantId));
+            }
             user.setActive(request.active());
         }
         return UserView.from(user);
@@ -88,12 +94,12 @@ public class UserService {
 
     public record InviteRequest(
             @NotBlank @Size(max = 160) String name,
-            @NotBlank @Email String email,
+            @NotBlank @Email @Size(max = 180) String email,
             @NotBlank @Size(min = 8, max = 72) String password,
             @NotNull Role role
     ) {}
 
-    public record UpdateUserRequest(String name, Role role, Boolean active) {}
+    public record UpdateUserRequest(@Size(max = 160) String name, Role role, Boolean active) {}
 
     public record UserView(UUID id, String name, String email, Role role, boolean active, Instant createdAt) {
         static UserView from(UserAccount user) {
