@@ -14,7 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class CustomerService {
@@ -56,7 +59,7 @@ public class CustomerService {
     public CustomerView create(CustomerRequest request) {
         Access.requireWrite();
         UUID tenantId = TenantContext.requireTenantId();
-        planLimits.assertCanAddCustomer(customers.countByTenantId(tenantId));
+        planLimits.assertCanAddCustomer(() -> customers.countByTenantId(tenantId));
         Customer customer = new Customer(
                 UUID.randomUUID(), tenantId, request.name().trim(), blankToNull(request.email()),
                 blankToNull(request.phone()), blankToNull(request.document()), blankToNull(request.city()),
@@ -79,6 +82,12 @@ public class CustomerService {
     }
 
     @Transactional(readOnly = true)
+    public Map<UUID, String> namesById(Collection<UUID> ids) {
+        return customers.findByTenantIdAndIdIn(TenantContext.requireTenantId(), ids).stream()
+                .collect(Collectors.toMap(Customer::getId, Customer::getName));
+    }
+
+    @Transactional(readOnly = true)
     public long count() {
         return customers.countByTenantId(TenantContext.requireTenantId());
     }
@@ -94,7 +103,7 @@ public class CustomerService {
 
     public record CustomerRequest(
             @NotBlank @Size(max = 180) String name,
-            @Email String email,
+            @Email @Size(max = 180) String email,
             @Size(max = 40) String phone,
             @Size(max = 32) String document,
             @Size(max = 80) String city,

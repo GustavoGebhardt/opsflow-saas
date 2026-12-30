@@ -41,3 +41,7 @@ uploads/
 
 # Testcontainers
 .docker/
+
+# Local design notes and review captures
+.impeccable/
+PRODUCT.md

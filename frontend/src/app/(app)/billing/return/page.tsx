@@ -4,32 +4,35 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-
-function ReturnInner() {
-  const params = useSearchParams();
-  const session = params.get("session");
-  const [status, setStatus] = useState("Confirmando…");
-
-  useEffect(() => {
-    if (!session) return;
-    void api(`/api/billing/checkout/${session}/confirm`, { method: "POST" })
-      .then(() => setStatus("Pagamento simulado confirmado."))
-      .catch(() => setStatus("Não foi possível confirmar este checkout."));
-  }, [session]);
-
-  return (
-    <div className="card mx-auto max-w-lg p-8">
-      <h1 className="display text-3xl">Retorno do checkout</h1>
-      <p className="mt-3 text-[var(--ink-soft)]">{status}</p>
-      <Link href="/billing" className="btn btn-primary mt-6">Voltar aos planos</Link>
-    </div>
-  );
-}
+import { useI18n } from "@/lib/i18n";
 
 export default function BillingReturnPage() {
   return (
-    <Suspense fallback={<div>Carregando…</div>}>
-      <ReturnInner />
+    <Suspense>
+      <CheckoutReturn />
     </Suspense>
+  );
+}
+
+function CheckoutReturn() {
+  const { t } = useI18n();
+  const session = useSearchParams().get("session");
+  const [result, setResult] = useState<"confirming" | "confirmed" | "failed">(session ? "confirming" : "failed");
+
+  useEffect(() => {
+    if (!session) return;
+    api(`/api/billing/checkout/${encodeURIComponent(session)}/confirm`, { method: "POST" })
+      .then(() => setResult("confirmed"))
+      .catch(() => setResult("failed"));
+  }, [session]);
+
+  const message = { confirming: t("confirmingPayment"), confirmed: t("paymentConfirmed"), failed: t("paymentNotConfirmed") }[result];
+
+  return (
+    <div className="grid max-w-xl justify-items-start gap-5 pt-10">
+      <h1>{t("checkoutReturn")}</h1>
+      <p role="status" className="text-lg text-soft">{message}</p>
+      <Link href="/billing" className="btn btn-primary">{t("backToPlans")}</Link>
+    </div>
   );
 }

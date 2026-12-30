@@ -20,6 +20,9 @@ import java.util.UUID;
 @Service
 public class AuthService {
 
+    /** The slug column holds 80 characters; the rest is room for the "-2", "-3"... suffix. */
+    private static final int MAX_SLUG_BASE = 70;
+
     private final TenantRepository tenants;
     private final UserAccountRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -92,19 +95,10 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.notFound("Empresa não encontrada."));
         UserAccount user = users.findByIdAndTenantId(current.userId(), current.tenantId())
                 .orElseThrow(() -> ApiException.notFound("Usuário não encontrado."));
-        return new MeResponse(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getRole(),
-                tenant.getId(),
-                tenant.getName(),
-                tenant.getSlug(),
-                planLimits.currentPlan(tenant.getId()).code()
-        );
+        return mePayload(user, tenant);
     }
 
-    public AuthResponse issue(UserAccount user, Tenant tenant) {
+    private AuthResponse issue(UserAccount user, Tenant tenant) {
         TenantContext.CurrentUser principal = new TenantContext.CurrentUser(
                 user.getId(), tenant.getId(), user.getEmail(), user.getName(), user.getRole()
         );
@@ -124,6 +118,9 @@ public class AuthService {
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "-")
                 .replaceAll("(^-|-$)", "");
+        if (base.length() > MAX_SLUG_BASE) {
+            base = base.substring(0, MAX_SLUG_BASE).replaceAll("-$", "");
+        }
         if (base.isBlank()) {
             base = "empresa";
         }
@@ -143,7 +140,7 @@ public class AuthService {
             @NotBlank @Size(max = 160) String companyName,
             @Size(max = 32) String document,
             @NotBlank @Size(max = 160) String name,
-            @NotBlank @Email String email,
+            @NotBlank @Email @Size(max = 180) String email,
             @NotBlank @Size(min = 8, max = 72) String password
     ) {}
 

@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { dateTime, money, providerLabel, quantityWithUnit, roleLabel, statusLabel, unitLabel } from "./format";
+import { count, dateTime, money, providerLabel, quantityWithUnit, roleLabel, shortDate, statusLabel, unitLabel } from "./format";
 
 describe("format helpers", () => {
   it("formats BRL from cents", () => {
     expect(money(14900)).toContain("149");
   });
 
+  it("groups thousands", () => {
+    expect(count(2000, "pt-BR")).toBe("2.000");
+    expect(count(2000, "en")).toBe("2,000");
+  });
+
   it("translates order status", () => {
-    expect(statusLabel("CONFIRMED", "pt-BR")).toBe("Confirmado");
-    expect(statusLabel("CONFIRMED", "en")).toBe("Confirmed");
+    expect(statusLabel("CONFIRMED", "pt-BR")).toBe("Para expedir");
+    expect(statusLabel("CONFIRMED", "en")).toBe("To ship");
   });
 
   it("pluralizes stock units", () => {
@@ -30,5 +35,9 @@ describe("format helpers", () => {
   it("formats billing timestamps in Sao Paulo", () => {
     expect(dateTime("2026-11-07T03:55:00Z", "pt-BR")).toContain("00:55");
     expect(dateTime("2026-11-07T03:55:00Z", "en")).toMatch(/12:55/);
+  });
+
+  it("keeps a plain calendar day on the same day", () => {
+    expect(shortDate("2026-12-16", "pt-BR")).toContain("16");
   });
 });

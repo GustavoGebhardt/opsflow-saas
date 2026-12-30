@@ -36,7 +36,7 @@ public class UserController {
     }
 
     @PatchMapping("/{id}")
-    public UserService.UserView update(@PathVariable UUID id, @RequestBody UserService.UpdateUserRequest request) {
+    public UserService.UserView update(@PathVariable UUID id, @Valid @RequestBody UserService.UpdateUserRequest request) {
         return userService.update(id, request);
     }
 }

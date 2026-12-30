@@ -1,91 +1,103 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { PageState, StatusBadge } from "@/components/ui";
-import { api, RequestError } from "@/lib/api";
-import { money, shortDate } from "@/lib/format";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { OrderActions } from "@/components/OrderActions";
+import { StatusSquare } from "@/components/Squares";
+import { PageHeader, PageState, Pagination, SearchField, StatusBadge } from "@/components/ui";
+import { money, shortDate, statusLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { useSession } from "@/lib/session";
+import { orderStatuses } from "@/lib/orders";
+import { useCanWrite } from "@/lib/session";
 import type { Order, Page } from "@/lib/types";
+import { useApi } from "@/lib/useApi";
+import { useDebounced } from "@/lib/useDebounced";
 
 export default function OrdersPage() {
+  return (
+    <Suspense>
+      <Orders />
+    </Suspense>
+  );
+}
+
+function Orders() {
   const { t, locale } = useI18n();
-  const { user } = useSession();
-  const [status, setStatus] = useState("");
+  const router = useRouter();
+  const status = useSearchParams().get("status") ?? "";
+  const canWrite = useCanWrite();
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
-  const [data, setData] = useState<Page<Order> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const term = useDebounced(q.trim());
 
-  async function load(nextPage = page) {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ page: String(nextPage), size: "10" });
-      if (q) params.set("q", q);
-      if (status) params.set("status", status);
-      setData(await api<Page<Order>>(`/api/orders?${params}`));
-    } catch (err) {
-      setError(err instanceof RequestError ? err.message : t("error"));
-    } finally {
-      setLoading(false);
-    }
+  const params = new URLSearchParams({ page: String(page), size: "12" });
+  if (term) params.set("q", term);
+  if (status) params.set("status", status);
+  const { data, loading, error, reload } = useApi<Page<Order>>(`/api/orders?${params}`, t("error"));
+
+  function filter(next: string) {
+    setPage(0);
+    router.replace(next ? `/orders?status=${next}` : "/orders", { scroll: false });
   }
 
-  useEffect(() => {
-    void load(0);
-    setPage(0);
-  }, [status]);
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm uppercase tracking-[0.16em] text-[var(--copper)]">{t("shipping")}</p>
-          <h1 className="display text-4xl">{t("orders")}</h1>
+    <>
+      <PageHeader title={t("orders")}>
+      </PageHeader>
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <SearchField className="!w-full sm:!w-80 sm:order-2" label={t("orderNumber")} value={q} onChange={(value) => { setQ(value); setPage(0); }} />
+        <div className="flex flex-wrap" role="group" aria-label={t("status")}>
+          {["", ...orderStatuses].map((option) => (
+            <button
+              key={option || "all"}
+              type="button"
+              aria-pressed={status === option}
+              onClick={() => filter(option)}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-md px-3 ${status === option ? "bg-line font-medium" : "text-soft hover:text-ink"}`}
+            >
+              {option && <StatusSquare status={option} />}
+              {option ? statusLabel(option, locale) : t("all")}
+            </button>
+          ))}
         </div>
-        {user?.role !== "VIEWER" && <Link className="btn btn-primary" href="/orders/new">{t("newOrder")}</Link>}
       </div>
-      <div className="flex flex-wrap gap-3">
-        <input className="min-w-56 flex-1 rounded-full border border-[var(--line)] bg-white px-4 py-2" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("orderNumber")} />
-        <select className="rounded-full border border-[var(--line)] bg-white px-4 py-2" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">{t("all")}</option>
-          <option value="DRAFT">{t("draft")}</option>
-          <option value="CONFIRMED">{t("confirmed")}</option>
-          <option value="FULFILLED">{t("fulfilled")}</option>
-          <option value="CANCELLED">{t("cancelled")}</option>
-        </select>
-        <button className="btn btn-ghost" onClick={() => load(0)}>{t("search")}</button>
-      </div>
-      <PageState loading={loading} error={error} empty={data?.content.length === 0} onRetry={() => load()}>
+
+      <PageState loading={loading} error={error} empty={data?.content.length === 0} onRetry={reload}>
         {data && (
-          <div className="card overflow-x-auto">
-            <table className="table">
-              <thead><tr><th>{t("order")}</th><th>{t("customer")}</th><th>{t("status")}</th><th>{t("total")}</th><th>{t("when")}</th></tr></thead>
+          <div className="table-wrap">
+            <table className="ledger">
+              <thead>
+                <tr>
+                  <th>{t("customer")}</th>
+                  <th className="w-[14%] max-sm:hidden">{t("order")}</th>
+                  <th className="w-[18%] max-sm:hidden">{t("status")}</th>
+                  <th className="w-[12%] max-md:hidden">{t("when")}</th>
+                  <th className="num">{t("total")}</th>
+                  {canWrite && <th><span className="sr-only">{t("confirm")}</span></th>}
+                </tr>
+              </thead>
               <tbody>
                 {data.content.map((order) => (
-                  <tr key={order.id}>
-                    <td><Link href={`/orders/${order.id}`}>{order.number}</Link></td>
-                    <td>{order.customerName}</td>
-                    <td><StatusBadge status={order.status} /></td>
-                    <td>{money(order.totalCents, locale)}</td>
-                    <td>{shortDate(order.createdAt, locale)}</td>
+                  <tr key={order.id} className="h-15">
+                    <td>
+                      <Link href={`/orders/${order.id}`} className="font-medium hover:underline">{order.customerName}</Link>
+                      <span className="block text-sm whitespace-nowrap text-soft sm:hidden">{order.number}, {shortDate(order.createdAt, locale)}</span>
+                    </td>
+                    <td className="text-soft max-sm:hidden">{order.number}</td>
+                    <td className="max-sm:hidden"><StatusBadge status={order.status} /></td>
+                    <td className="whitespace-nowrap text-soft max-md:hidden">{shortDate(order.createdAt, locale)}</td>
+                    <td className="num font-medium whitespace-nowrap">{money(order.totalCents, locale)}<span className="flex justify-end text-sm font-normal text-soft sm:hidden"><StatusBadge status={order.status} /></span></td>
+                    {canWrite && <td className="w-36 max-sm:w-0"><div className="flex justify-end"><OrderActions order={order} onDone={reload} small quiet /></div></td>}
                   </tr>
                 ))}
               </tbody>
             </table>
-            <div className="flex items-center justify-between px-4 py-3 text-sm">
-              <span>{data.totalElements} {data.totalElements === 1 ? t("orderCountOne") : t("ordersCount")}</span>
-              <div className="flex gap-2">
-                <button className="btn btn-ghost" disabled={page === 0} onClick={() => { const next = page - 1; setPage(next); void load(next); }}>{t("previous")}</button>
-                <button className="btn btn-ghost" disabled={page + 1 >= data.totalPages} onClick={() => { const next = page + 1; setPage(next); void load(next); }}>{t("next")}</button>
-              </div>
-            </div>
+            <Pagination data={data} countLabel={t(data.totalElements === 1 ? "orderCountOne" : "ordersCount")} onPage={setPage} />
           </div>
         )}
       </PageState>
-    </div>
+    </>
   );
 }

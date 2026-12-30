@@ -35,6 +35,17 @@ export type Product = {
   updatedAt: string;
 };
 
+export type MovementType = "IN" | "OUT" | "ADJUST";
+
+export type Movement = {
+  id: string;
+  type: string;
+  quantity: number;
+  balanceAfter: number;
+  reason?: string;
+  createdAt: string;
+};
+
 export type Customer = {
   id: string;
   name: string;
@@ -58,10 +69,12 @@ export type OrderItem = {
   lineTotalCents: number;
 };
 
+export type OrderStatus = "DRAFT" | "CONFIRMED" | "FULFILLED" | "CANCELLED";
+
 export type Order = {
   id: string;
   number: string;
-  status: string;
+  status: OrderStatus;
   customerId: string;
   customerName: string;
   notes?: string;
@@ -79,7 +92,7 @@ export type Dashboard = {
   customerCount: number;
   trend: { date: string; revenueCents: number; orders: number }[];
   lowStock: Product[];
-  recentOrders: { id: string; number: string; status: string; totalCents: number; createdAt: string }[];
+  recentOrders: { id: string; number: string; status: OrderStatus; totalCents: number; createdAt: string }[];
 };
 
 export type Plan = {
@@ -122,4 +135,21 @@ export type UserRow = {
   role: Role;
   active: boolean;
   createdAt: string;
+};
+
+export type BillingOverview = {
+  plan: Plan;
+  status: string;
+  activeProvider: string;
+  plans: Plan[];
+  usage: BillingUsage;
+  history: BillingHistoryItem[];
+};
+
+export type Checkout = {
+  id: string;
+  method: string;
+  status: string;
+  pixCopyPaste?: string;
+  checkoutUrl?: string;
 };

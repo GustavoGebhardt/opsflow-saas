@@ -2,26 +2,34 @@ package com.opsflow.billing;
 
 import com.opsflow.shared.Access;
 import com.opsflow.shared.ApiException;
+import com.opsflow.shared.BusinessTime;
 import com.opsflow.shared.OpsFlowProperties;
 import com.opsflow.shared.TenantContext;
+import com.stripe.exception.EventDataObjectDeserializationException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
+import com.stripe.model.EventDataObjectDeserializer;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.Webhook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class BillingService {
+
+    /** Stripe expires an open checkout after 24 hours; an older one would send the customer to a dead page. */
+    private static final Duration CHECKOUT_REUSE_WINDOW = Duration.ofHours(23);
 
     private final PlanCatalog catalog;
     private final SubscriptionRepository subscriptions;
@@ -93,10 +101,10 @@ public class BillingService {
         Subscription subscription = subscriptions.findByTenantId(tenantId)
                 .orElseThrow(() -> ApiException.notFound("Assinatura não encontrada."));
         PlanCatalog.Plan plan = catalog.require(subscription.getPlanCode());
-        Instant monthStart = YearMonth.now(ZoneOffset.UTC).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
+        Instant monthStart = BusinessTime.startOfMonth(Instant.now());
         BillingUsageRepository.UsageSnapshot snapshot = usage.snapshot(tenantId, monthStart);
-        List<CheckoutHistoryItem> history = checkouts.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
-                .filter(session -> "PAID".equals(session.getStatus()) || "PENDING".equals(session.getStatus()))
+        List<CheckoutHistoryItem> history = checkouts
+                .findTop50ByTenantIdAndStatusInOrderByCreatedAtDesc(tenantId, List.of("PAID", "PENDING")).stream()
                 .map(CheckoutHistoryItem::from)
                 .toList();
         return new BillingOverview(
@@ -123,14 +131,17 @@ public class BillingService {
         if (plan.priceCents() <= 0) {
             throw ApiException.badRequest("O plano Starter não exige pagamento.");
         }
-        String normalized = method == null ? "CARD" : method.toUpperCase();
+        String normalized = method == null ? "CARD" : method.toUpperCase(Locale.ROOT);
         if (!normalized.equals("CARD") && !normalized.equals("PIX")) {
             throw ApiException.badRequest("Método de pagamento inválido.");
         }
         UUID tenantId = TenantContext.requireTenantId();
+        lockSubscription(tenantId);
+        Instant reusableSince = Instant.now().minus(CHECKOUT_REUSE_WINDOW);
         List<CheckoutSession> pending = checkouts.findByTenantIdAndStatus(tenantId, "PENDING");
         for (CheckoutSession open : pending) {
-            if (plan.code().equals(open.getPlanCode()) && normalized.equals(open.getMethod())) {
+            if (plan.code().equals(open.getPlanCode()) && normalized.equals(open.getMethod())
+                    && open.getCreatedAt().isAfter(reusableSince)) {
                 return CheckoutView.from(open);
             }
         }
@@ -167,33 +178,36 @@ public class BillingService {
     @Transactional
     public CheckoutView confirmSimulated(UUID id) {
         Access.requireBillingAdmin();
-        if (!"simulated".equals(paymentProvider.id())) {
-            throw ApiException.badRequest("A confirmação manual só existe no provedor simulado.");
-        }
-        CheckoutSession session = checkouts.findByIdAndTenantId(id, TenantContext.requireTenantId())
+        requireSimulatedProvider();
+        UUID tenantId = TenantContext.requireTenantId();
+        Subscription subscription = lockSubscription(tenantId);
+        CheckoutSession session = checkouts.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> ApiException.notFound("Checkout não encontrado."));
-        completeCheckout(session);
+        if ("CANCELLED".equals(session.getStatus())) {
+            throw ApiException.badRequest("Este checkout não está mais aberto.");
+        }
+        activatePlan(session, subscription);
         return CheckoutView.from(session);
     }
 
     @Transactional
     public void handleSimulatedWebhook(String payload, String signature) {
+        requireSimulatedProvider();
         if (!HmacSigner.matches(properties.payments().webhookSecret(), payload, signature)) {
             throw ApiException.unauthorized("Assinatura do webhook inválida.");
         }
-        JsonNode node = mapper.readTree(payload);
-        String eventId = text(node, "id");
-        String type = text(node, "type");
-        if (webhookEvents.existsByProviderAndEventId("simulated", eventId)) {
-            return;
+        try {
+            JsonNode node = mapper.readTree(payload);
+            String type = text(node, "type");
+            if (!claimEvent("simulated", text(node, "id"), type, payload)) {
+                return;
+            }
+            if ("checkout.paid".equals(type)) {
+                settlePayment(UUID.fromString(text(node.path("data"), "sessionId")));
+            }
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw ApiException.badRequest("Webhook inválido.");
         }
-        if ("checkout.paid".equals(type)) {
-            UUID sessionId = UUID.fromString(text(node.path("data"), "sessionId"));
-            CheckoutSession session = checkouts.findById(sessionId)
-                    .orElseThrow(() -> ApiException.notFound("Checkout não encontrado."));
-            completeCheckout(session);
-        }
-        webhookEvents.save(new WebhookEvent(UUID.randomUUID(), "simulated", eventId, type, payload, Instant.now()));
     }
 
     @Transactional
@@ -202,39 +216,70 @@ public class BillingService {
         if (secret == null || secret.isBlank()) {
             throw ApiException.unauthorized("Webhook Stripe não configurado.");
         }
+        if (signatureHeader == null) {
+            throw ApiException.unauthorized("Assinatura do webhook Stripe inválida.");
+        }
         Event event;
         try {
             event = Webhook.constructEvent(payload, signatureHeader, secret);
         } catch (SignatureVerificationException ex) {
             throw ApiException.unauthorized("Assinatura do webhook Stripe inválida.");
         }
-        if (webhookEvents.existsByProviderAndEventId("stripe", event.getId())) {
+        if (!claimEvent("stripe", event.getId(), event.getType(), payload)) {
             return;
         }
-        if ("checkout.session.completed".equals(event.getType())) {
-            Session stripeSession = (Session) event.getDataObjectDeserializer().getObject().orElse(null);
-            if (stripeSession != null) {
-                checkouts.findByProviderSessionId(stripeSession.getId()).ifPresent(this::completeCheckout);
+        // A delayed method such as Pix can complete the session unpaid and confirm the payment in a later event.
+        if (Set.of("checkout.session.completed", "checkout.session.async_payment_succeeded").contains(event.getType())) {
+            Session stripeSession = stripeSession(event);
+            if ("paid".equals(stripeSession.getPaymentStatus())) {
+                checkouts.findIdByProviderSessionId(stripeSession.getId()).ifPresent(this::settlePayment);
             }
         }
-        webhookEvents.save(new WebhookEvent(
-                UUID.randomUUID(), "stripe", event.getId(), event.getType(), payload, Instant.now()
-        ));
     }
 
-    private void completeCheckout(CheckoutSession session) {
+    private void requireSimulatedProvider() {
+        if (!"simulated".equals(paymentProvider.id())) {
+            throw ApiException.badRequest("Esta operação só existe no provedor simulado.");
+        }
+    }
+
+    private boolean claimEvent(String provider, String eventId, String type, String payload) {
+        return webhookEvents.claim(UUID.randomUUID(), provider, eventId, type, payload, Instant.now()) == 1;
+    }
+
+    private static Session stripeSession(Event event) {
+        EventDataObjectDeserializer data = event.getDataObjectDeserializer();
+        try {
+            // getObject() is empty when the Stripe account uses another API version than this SDK.
+            return (Session) (data.getObject().isPresent() ? data.getObject().get() : data.deserializeUnsafe());
+        } catch (EventDataObjectDeserializationException ex) {
+            // Failing rolls back the claim, so Stripe delivers the event again instead of losing the payment.
+            throw new IllegalStateException("Unreadable Stripe event " + event.getId(), ex);
+        }
+    }
+
+    /** The provider already has the money, so this also honours a checkout the user had replaced by another. */
+    private void settlePayment(UUID checkoutId) {
+        UUID tenantId = checkouts.findTenantIdById(checkoutId)
+                .orElseThrow(() -> ApiException.notFound("Checkout não encontrado."));
+        Subscription subscription = lockSubscription(tenantId);
+        CheckoutSession session = checkouts.findByIdAndTenantId(checkoutId, tenantId)
+                .orElseThrow(() -> ApiException.notFound("Checkout não encontrado."));
+        activatePlan(session, subscription);
+    }
+
+    private void activatePlan(CheckoutSession session, Subscription subscription) {
         if ("PAID".equals(session.getStatus())) {
             return;
         }
-        if (!"PENDING".equals(session.getStatus())) {
-            throw ApiException.badRequest("Este checkout não está mais aberto.");
-        }
         session.complete();
-        checkouts.save(session);
-        Subscription subscription = subscriptions.findByTenantId(session.getTenantId())
-                .orElseThrow(() -> ApiException.notFound("Assinatura não encontrada."));
         subscription.activate(session.getPlanCode(), session.getProvider(), Instant.now().plus(30, ChronoUnit.DAYS));
-        subscriptions.save(subscription);
+    }
+
+    /** Lock first, then load the checkout: anything read earlier could already be out of date. */
+    private Subscription lockSubscription(UUID tenantId) {
+        return subscriptions.findForUpdate(tenantId)
+                .orElseThrow(() -> ApiException.notFound("Assinatura não encontrada."));
     }
 
     private static String text(JsonNode node, String field) {

@@ -1,26 +1,15 @@
 package com.opsflow;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@AutoConfigureRestTestClient
 class AuthAndTenantIsolationTest extends AbstractIntegrationTest {
-
-    @Autowired
-    RestTestClient client;
-
-    @Autowired
-    JsonMapper mapper;
 
     @Test
     void signupLoginAndKeepsTenantsIsolated() {
@@ -68,7 +57,7 @@ class AuthAndTenantIsolationTest extends AbstractIntegrationTest {
                 "password", "SenhaForte1",
                 "role", "VIEWER"
         ), 201);
-        String viewerToken = login(viewerEmail, "SenhaForte1");
+        String viewerToken = login(viewerEmail);
 
         client.post().uri("/api/products")
                 .header("Authorization", "Bearer " + viewerToken)
@@ -191,49 +180,5 @@ class AuthAndTenantIsolationTest extends AbstractIntegrationTest {
         assertThat(billing.get("usage").get("maxProducts").asInt()).isEqualTo(400);
         assertThat(billing.get("history")).isNotEmpty();
         assertThat(billing.get("history").get(0).get("status").asString()).isEqualTo("PAID");
-    }
-
-    private String signup(String company, String name, String email) {
-        JsonNode body = post(null, "/api/auth/signup", Map.of(
-                "companyName", company,
-                "name", name,
-                "email", email,
-                "password", "SenhaForte1"
-        ), 200);
-        return body.get("token").asString();
-    }
-
-    private String login(String email, String password) {
-        JsonNode body = post(null, "/api/auth/login", Map.of("email", email, "password", password), 200);
-        return body.get("token").asString();
-    }
-
-    private JsonNode get(String token, String path, int status) {
-        var spec = client.get().uri(path);
-        if (token != null) {
-            spec = spec.header("Authorization", "Bearer " + token);
-        }
-        byte[] bytes = spec.exchange()
-                .expectStatus().isEqualTo(status)
-                .expectBody()
-                .returnResult()
-                .getResponseBody();
-        return mapper.readTree(bytes == null ? new byte[0] : bytes);
-    }
-
-    private JsonNode post(String token, String path, Object body, int status) {
-        var spec = client.post().uri(path).contentType(MediaType.APPLICATION_JSON).body(body);
-        if (token != null) {
-            spec = spec.header("Authorization", "Bearer " + token);
-        }
-        var result = spec.exchange()
-                .expectStatus().isEqualTo(status)
-                .expectBody()
-                .returnResult();
-        byte[] bytes = result.getResponseBody();
-        if (bytes == null || bytes.length == 0) {
-            return mapper.createObjectNode();
-        }
-        return mapper.readTree(bytes);
     }
 }

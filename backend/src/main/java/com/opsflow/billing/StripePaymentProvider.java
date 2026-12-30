@@ -6,12 +6,16 @@ import com.stripe.Stripe;
 import com.stripe.exception.StripeException;
 import com.stripe.model.checkout.Session;
 import com.stripe.param.checkout.SessionCreateParams;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "opsflow.payments.provider", havingValue = "stripe")
 public class StripePaymentProvider implements PaymentProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(StripePaymentProvider.class);
 
     public StripePaymentProvider(OpsFlowProperties properties) {
         String key = properties.payments().stripe().secretKey();
@@ -54,7 +58,8 @@ public class StripePaymentProvider implements PaymentProvider {
             Session session = Session.create(builder.build());
             return new CheckoutResult(session.getId(), session.getUrl(), null);
         } catch (StripeException ex) {
-            throw ApiException.badRequest("Não foi possível iniciar o checkout Stripe: " + ex.getMessage());
+            log.error("Stripe checkout creation failed", ex);
+            throw ApiException.badRequest("Não foi possível iniciar o checkout. Tente novamente em instantes.");
         }
     }
 }
